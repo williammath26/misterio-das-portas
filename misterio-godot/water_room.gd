@@ -450,8 +450,11 @@ func update_creature(delta: float) -> void:
 	# A armadilha tem prioridade sobre o contato: se a criatura alcançou o poço,
 	# ela é capturada antes de poder alcançar o jogador.
 	if valve_count == 3 and not plate_activated and not creature_captured:
-		var plate_distance := Vector2(creature.global_position.x - pressure_plate_position.x, creature.global_position.z - pressure_plate_position.z).length()
-		if plate_distance < 2.0:
+		# pressure_plate_position está em coordenadas locais da sala; a criatura está em globais.
+		# Converter antes de medir evita o deslocamento de 60 m da WaterRoom no mundo.
+		var creature_local := to_local(creature.global_position)
+		var plate_distance := Vector2(creature_local.x - pressure_plate_position.x, creature_local.z - pressure_plate_position.z).length()
+		if plate_distance < 2.6:
 			trigger_creature_trap()
 			return
 
