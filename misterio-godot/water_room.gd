@@ -31,6 +31,7 @@ var plate_light: OmniLight3D
 var plate_mesh: MeshInstance3D
 var creature_captured := false
 var trap_frame: MeshInstance3D
+var trap_floor_collision: CollisionShape3D
 var trap_warning_lights: Array[OmniLight3D] = []
 
 func build(main: Node) -> void:
@@ -83,24 +84,24 @@ void fragment() {
 			make_pipe(Vector3(side * 8.9, 3.8, z + 1.0), Vector3(0.18, 0.18, 7.0), metal)
 		make_pipe(Vector3(side * 13.1, 1.6, -18.5), Vector3(0.3, 0.3, 43.0), dark_metal)
 
+	# Plataforma inicial com a armadilha perto do ponto de nascimento.
+	# O vão fica coberto por uma placa com colisão até a captura.
+	var trap_z := -1.5
+	main_ref.box(self, Vector3(-2.45, PLATFORM_HEIGHT, trap_z), Vector3(0.9, 0.42, 8.0), metal)
+	main_ref.box(self, Vector3(2.45, PLATFORM_HEIGHT, trap_z), Vector3(0.9, 0.42, 8.0), metal)
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z - 3.55), Vector3(4.0, 0.42, 0.9), metal)
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z + 3.55), Vector3(4.0, 0.42, 0.9), metal)
+	for side in [-1.0, 1.0]:
+		main_ref.box(self, Vector3(side * 1.78, PLATFORM_HEIGHT + 0.24, trap_z), Vector3(0.10, 0.06, 3.9), hazard_yellow, false)
+		main_ref.box(self, Vector3(0, PLATFORM_HEIGHT + 0.24, trap_z + side * 2.08), Vector3(3.65, 0.06, 0.10), hazard_yellow, false)
 	# Passarelas em zigue-zague. Os vãos exigem pequenos saltos.
-	build_platform(Vector3(0, PLATFORM_HEIGHT, -1.0), Vector3(6.4, 0.42, 8.0), metal, hazard_yellow)
 	build_platform(Vector3(-3.0, PLATFORM_HEIGHT, -8.6), Vector3(5.4, 0.42, 7.0), metal, hazard_yellow)
 	build_platform(Vector3(0, PLATFORM_HEIGHT, -16.2), Vector3(5.2, 0.42, 7.0), metal, hazard_yellow)
 	build_platform(Vector3(3.0, PLATFORM_HEIGHT, -23.8), Vector3(5.4, 0.42, 7.0), metal, hazard_yellow)
 	build_platform(Vector3(0, PLATFORM_HEIGHT, -30.7), Vector3(6.4, 0.42, 8.0), metal, hazard_yellow)
 
-	# Plataforma final com abertura central: a criatura realmente cai no poço.
-	# Quatro segmentos deixam um vão de 3.4 x 3.4 m sob a placa da armadilha.
-	main_ref.box(self, Vector3(-2.45, PLATFORM_HEIGHT, -36.0), Vector3(0.9, 0.42, 6.0), metal)
-	main_ref.box(self, Vector3(2.45, PLATFORM_HEIGHT, -36.0), Vector3(0.9, 0.42, 6.0), metal)
-	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, -38.55), Vector3(4.0, 0.42, 0.9), metal)
-	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, -33.45), Vector3(4.0, 0.42, 0.9), metal)
-	# Faixas amarelas nas bordas do vão para destacar a abertura.
-	main_ref.box(self, Vector3(-1.78, PLATFORM_HEIGHT + 0.24, -36.0), Vector3(0.10, 0.06, 3.9), hazard_yellow, false)
-	main_ref.box(self, Vector3(1.78, PLATFORM_HEIGHT + 0.24, -36.0), Vector3(0.10, 0.06, 3.9), hazard_yellow, false)
-	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT + 0.24, -37.78), Vector3(3.65, 0.06, 0.10), hazard_yellow, false)
-	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT + 0.24, -34.22), Vector3(3.65, 0.06, 0.10), hazard_yellow, false)
+	# Plataforma final normal; a armadilha foi trazida para a entrada.
+	build_platform(Vector3(0, PLATFORM_HEIGHT, -36.0), Vector3(6.4, 0.42, 6.0), metal, hazard_yellow)
 
 	# Vigas e suportes sob as passarelas.
 	for pos in [Vector3(0, -0.7, -1.0), Vector3(-3.0, -0.7, -8.6), Vector3(0, -0.7, -16.2), Vector3(3.0, -0.7, -23.8), Vector3(0, -0.7, -30.7)]:
@@ -139,8 +140,9 @@ void fragment() {
 	create_valve(Vector3(4.5, 0.95, -20.8), 2)
 	create_valve(Vector3(-1.8, 0.95, -29.2), 3)
 
-	# Armadilha final: plataforma metálica com poço central e sinalização vermelha.
-	pressure_plate_position = Vector3(0, 0.99, -36.0)
+	# Armadilha vermelha perto do nascimento do jogador (START fica em z=2.2).
+	# A placa é um piso físico: só perde a colisão quando a criatura é capturada.
+	pressure_plate_position = Vector3(0, PLATFORM_HEIGHT + 0.27, trap_z)
 	trap_frame = MeshInstance3D.new()
 	var frame_box := BoxMesh.new()
 	frame_box.size = Vector3(3.8, 0.18, 3.8)
@@ -160,6 +162,15 @@ void fragment() {
 	plate_mat.emission_energy_multiplier = 0.7
 	plate_mesh.material_override = plate_mat
 	add_child(plate_mesh)
+
+	var trap_floor := StaticBody3D.new()
+	trap_floor.position = pressure_plate_position
+	trap_floor_collision = CollisionShape3D.new()
+	var trap_floor_shape := BoxShape3D.new()
+	trap_floor_shape.size = Vector3(2.65, 0.18, 2.65)
+	trap_floor_collision.shape = trap_floor_shape
+	trap_floor.add_child(trap_floor_collision)
+	add_child(trap_floor)
 
 	for side in [-1.0, 1.0]:
 		for axis in [0, 1]:
@@ -466,20 +477,26 @@ func trigger_creature_trap() -> void:
 		(main_ref.get("status") as Label).text = "Armadilha ativada! Fuja para a saída!"
 
 	# Centraliza a criatura sobre o vão e alinha sua altura à placa antes da queda.
-	var trap_center := Vector3(pressure_plate_position.x, 0.38, pressure_plate_position.z)
-	var fall := create_tween()
-	fall.tween_property(creature, "global_position", trap_center + Vector3(0, 0.55, 0), 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	# A placa desce junto, revelando o poço; a criatura despenca pelo vão.
-	fall.tween_property(plate_mesh, "position:y", pressure_plate_position.y - 2.9, 1.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	fall.parallel().tween_property(creature, "global_position", trap_center + Vector3(0, -3.8, 0), 1.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	fall.parallel().tween_property(creature, "scale", Vector3(0.72, 0.72, 0.72), 0.72).set_delay(0.35)
-	fall.tween_property(creature, "scale", Vector3(0.08, 0.08, 0.08), 0.42)
-	fall.tween_callback(func():
-		creature.visible = false
-		plate_mesh.visible = false
+	# Desativa a colisão primeiro, para o piso realmente desaparecer sob a criatura.
+	trap_floor_collision.set_deferred("disabled", true)
+	var trap_center := Vector3(pressure_plate_position.x, 1.05, pressure_plate_position.z)
+	var align_tween := create_tween()
+	align_tween.tween_property(creature, "global_position", to_global(trap_center), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	align_tween.tween_callback(func():
+		# Animações separadas evitam que uma etapa sequencial bloqueie a queda.
+		var plate_tween := create_tween()
+		plate_tween.tween_property(plate_mesh, "position:y", pressure_plate_position.y - 3.2, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		var creature_tween := create_tween()
+		creature_tween.tween_property(creature, "global_position", to_global(trap_center + Vector3(0, -4.2, 0)), 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		creature_tween.parallel().tween_property(creature, "scale", Vector3(0.55, 0.55, 0.55), 0.55)
+		creature_tween.tween_property(creature, "scale", Vector3(0.04, 0.04, 0.04), 0.45)
+		creature_tween.tween_callback(func():
+			creature.visible = false
+			plate_mesh.visible = false
+		)
 	)
 	var unlock := create_tween()
-	unlock.tween_interval(2.0)
+	unlock.tween_interval(1.65)
 	unlock.tween_callback(func():
 		return_door.set("locked", false)
 		return_door.set("title", "SAÍDA LIBERADA")
