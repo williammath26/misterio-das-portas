@@ -45,8 +45,10 @@ func _ready() -> void:
 
 	water_room = WaterRoom.new()
 	water_room.position = WATER_POSITION
+	water_room.player = player
 	world.add_child(water_room)
 	water_room.build(self)
+	water_room.completed.connect(on_water_completed)
 
 	var back := build_door(Vector3(0, 0, -10.1), 0.0, false, glass_room)
 	back.title = "Voltar ao corredor"
@@ -247,6 +249,10 @@ func show_message(text: String) -> void:
 func on_glass_completed() -> void:
 	status.text = "Desafios concluídos: 1/3"
 	show_message("Desafio do Vidro concluído!")
+
+func on_water_completed() -> void:
+	status.text = "Desafios concluídos: 2/3"
+	show_message("Sala Inundada concluída! A saída está liberada!")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
