@@ -368,7 +368,8 @@ func _process(delta: float) -> void:
 			battery_label.text = "Lanterna: SEM PILHA  ·  [F] sem carga"
 			battery_label.add_theme_color_override("font_color", Color(1.0, 0.32, 0.24))
 		else:
-			battery_label.text = "Lanterna: %02d:%02d" % [int(float(player.get("battery_remaining"))) / 60, int(float(player.get("battery_remaining"))) % 60]
+			var battery_seconds := int(float(player.get("battery_remaining")))
+			battery_label.text = "Lanterna: %02d:%02d" % [floori(float(battery_seconds) / 60.0), battery_seconds % 60]
 			battery_label.add_theme_color_override("font_color", Color(0.78, 0.9, 0.65))
 	update_ambience()
 	message_time -= delta
