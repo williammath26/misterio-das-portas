@@ -6,7 +6,7 @@ const START := Vector3(0, 0.82, 2.2)
 const WATER_LEVEL := 0.08
 const PLATFORM_HEIGHT := 0.72
 const ISLAND_HEIGHT := -0.8
-const CREATURE_SPEED := 2.05
+const CREATURE_SPEED := 2.45
 
 var player: CharacterBody3D
 var main_ref: Node
@@ -15,6 +15,10 @@ var creature: Node3D
 var creature_spawn := Vector3(0, -0.95, -61.0)
 var pressure_plate_position := Vector3(0, 0.99, -1.5)
 var room_lights: Array[OmniLight3D] = []
+var wall_emergency_lights: Array[OmniLight3D] = []
+var power_flicker_countdown := 3.0
+var power_flicker_time := 0.0
+var power_flicker_phase := 0.0
 var valve_wheels: Array[MeshInstance3D] = []
 var valve_count := 0
 var plate_activated := false
@@ -142,6 +146,7 @@ void fragment() {
 			warning.light_energy = 0.75
 			warning.omni_range = 5.5
 			add_child(warning)
+			wall_emergency_lights.append(warning)
 
 	# Válvulas posicionadas em ilhas distantes, incentivando explorar a câmara.
 	create_valve(Vector3(-5.0, ISLAND_HEIGHT, -13.0), 1)
@@ -426,7 +431,7 @@ func _process(delta: float) -> void:
 	if not player_inside:
 		return
 	update_ambience()
-	update_lights()
+	update_lights(delta)
 	update_droplets(delta)
 	update_creature(delta)
 	update_interaction_prompt()
@@ -446,17 +451,23 @@ func update_creature(delta: float) -> void:
 	var player_in_water := not player_on_platform
 	var to_player := player.global_position - creature.global_position
 	var horizontal := Vector3(to_player.x, 0.0, to_player.z)
+	var camera_forward := -camera_node.global_transform.basis.z
+	var camera_to_creature := creature.global_position - camera_node.global_position
+	var looking_at_creature := camera_to_creature.length() > 0.1 and camera_forward.normalized().dot(camera_to_creature.normalized()) > 0.72
 	if creature_stunned <= 0.0:
-		if player_in_water:
-			# Na água, o Observador persegue o jogador mesmo sem ser observado.
+		if player_in_water or looking_at_creature:
+			# Na água ela sempre persegue; nas ilhas, avança quando percebe que está sendo observada.
 			creature_active = true
-			var water_target_y := player.global_position.y + 0.35
-			creature.global_position.y = lerpf(creature.global_position.y, water_target_y, minf(delta * 1.8, 1.0))
+			if player_in_water:
+				var water_target_y := player.global_position.y + 0.35
+				creature.global_position.y = lerpf(creature.global_position.y, water_target_y, minf(delta * 1.8, 1.0))
+			else:
+				creature.global_position.y = lerpf(creature.global_position.y, WATER_LEVEL - 0.5, minf(delta * 1.2, 1.0))
 			if horizontal.length() > 0.1:
 				creature.global_position += horizontal.normalized() * CREATURE_SPEED * delta
 				creature.look_at(Vector3(player.global_position.x, creature.global_position.y, player.global_position.z), Vector3.UP)
 		else:
-			# Ao subir numa ilha, a criatura recua para a água e se afasta.
+			# Se o jogador desvia o olhar enquanto está numa ilha, o Observador recua.
 			creature_active = false
 			var away := Vector3(creature.global_position.x - player.global_position.x, 0.0, creature.global_position.z - player.global_position.z)
 			if away.length() > 0.1 and away.length() < 9.0:
@@ -531,7 +542,25 @@ func reset_player(message_text: String) -> void:
 	creature.global_position = to_global(creature_spawn)
 	main_ref.show_message(message_text)
 
-func update_lights() -> void:
+func update_lights(delta: float) -> void:
+	if player != null and bool(player.get("battery_depleted")):
+		if power_flicker_time <= 0.0:
+			power_flicker_countdown -= delta
+			if power_flicker_countdown <= 0.0:
+				power_flicker_time = randf_range(0.24, 0.5)
+				power_flicker_countdown = randf_range(3.5, 6.0)
+				power_flicker_phase = 0.0
+		else:
+			power_flicker_time -= delta
+			power_flicker_phase += delta
+		var pulse_energy := 1.8 if power_flicker_time > 0.0 and int(power_flicker_phase * 30.0) % 2 == 0 else 0.008
+		for light in room_lights:
+			light.light_energy = pulse_energy
+		for warning in wall_emergency_lights:
+			warning.light_energy = pulse_energy * 0.55
+		return
+	for warning in wall_emergency_lights:
+		warning.light_energy = 0.75
 	for i in range(room_lights.size()):
 		var pulse := 0.18 if int(time * 34.0 + i * 5.0) % 29 == 0 else 1.0
 		room_lights[i].light_energy = (1.35 + sin(time * 1.15 + i * 1.7) * 0.16) * pulse
