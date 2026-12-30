@@ -45,8 +45,10 @@ func _ready() -> void:
 
 	water_room = WaterRoom.new()
 	water_room.position = WATER_POSITION
+	water_room.player = player
 	world.add_child(water_room)
 	water_room.build(self)
+	water_room.connect("completed", Callable(self, "on_water_completed"))
 
 	var back := build_door(Vector3(0, 0, -10.1), 0.0, false, glass_room)
 	back.title = "Voltar ao corredor"
@@ -248,6 +250,10 @@ func on_glass_completed() -> void:
 	status.text = "Desafios concluídos: 1/3"
 	show_message("Desafio do Vidro concluído!")
 
+func on_water_completed() -> void:
+	status.text = "Desafios concluídos: 2/3"
+	show_message("Sala Inundada concluída! A saída está liberada!")
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		set_paused(true)
@@ -282,5 +288,8 @@ func _process(delta: float) -> void:
 	update_ambience()
 	message_time -= delta
 	message.visible = message_time > 0.0
-	var door: Node = player.looking_at_door()
-	prompt.text = door.prompt_text() if door else "WASD andar  ·  Shift correr  ·  Espaço pular  ·  F lanterna  ·  ESC pausar"
+	var water_local := water_room.to_local(player.global_position)
+	var inside_water_room := absf(water_local.x) < 14.0 and water_local.z > -43.5 and water_local.z < 6.0
+	if not inside_water_room:
+		var door: Node = player.looking_at_door()
+		prompt.text = door.prompt_text() if door else "WASD andar  ·  Shift correr  ·  Espaço pular  ·  F lanterna  ·  ESC pausar"

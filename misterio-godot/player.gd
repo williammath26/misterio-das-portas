@@ -1,5 +1,8 @@
 extends CharacterBody3D
 
+signal interact_requested
+signal flare_requested
+
 const WALK := 2.2
 const RUN := 3.8
 const JUMP_SPEED := 5.8
@@ -48,6 +51,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var door := looking_at_door()
 			if door:
 				door.toggle()
+			else:
+				interact_requested.emit()
+		elif event.physical_keycode == KEY_G:
+			flare_requested.emit()
 
 func looking_at_door() -> Node:
 	if ray.is_colliding():
