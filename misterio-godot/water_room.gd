@@ -153,10 +153,8 @@ void fragment() {
 		var interact_callback := Callable(self, "_on_player_interact")
 		if not player.is_connected("interact_requested", interact_callback):
 			player.connect("interact_requested", interact_callback)
-	if main_ref.has_method("status"):
-		pass
-	elif main_ref.get("status") is Label:
-		(main_ref.get("status") as Label).text = "Válvulas: 0/3 | Não desvie o olhar por muito tempo"
+	if main_ref.get("status") is Label:
+		(main_ref.get("status") as Label).text = "Válvulas: 0/3 | A criatura só se move quando observada"
 
 func make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -353,6 +351,7 @@ func _process(delta: float) -> void:
 	update_lights()
 	update_droplets(delta)
 	update_creature(delta)
+	update_interaction_prompt()
 	if caught_cooldown > 0.0:
 		caught_cooldown -= delta
 	if player and player.global_position.y < -0.8 and caught_cooldown <= 0.0:
@@ -430,3 +429,27 @@ func update_ambience() -> void:
 		var sample := hum + pipe + pulse
 		ambience_playback.push_frame(Vector2(sample, sample))
 		audio_phase += 1.0
+
+func update_interaction_prompt() -> void:
+	if player == null or main_ref.get("prompt") is not Label:
+		return
+	var camera_node := player.get("camera") as Camera3D
+	if camera_node == null:
+		return
+	var origin := camera_node.global_position
+	var finish := origin + (-camera_node.global_transform.basis.z * 4.5)
+	var query := PhysicsRayQueryParameters3D.create(origin, finish)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var prompt_label := main_ref.get("prompt") as Label
+	if not hit.is_empty():
+		var collider: Object = hit.get("collider")
+		if collider is Node and (collider as Node).has_meta("water_action"):
+			prompt_label.text = "[E] Girar válvula"
+			return
+	if valve_count < 3:
+		prompt_label.text = "Encontre e abra as 3 válvulas  ·  Não deixe a criatura se aproximar"
+	elif not plate_activated:
+		prompt_label.text = "Olhe para a criatura e atraia-a até a placa vermelha"
+	else:
+		prompt_label.text = "CORRA! Volte à porta de saída"
