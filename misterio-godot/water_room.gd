@@ -369,8 +369,6 @@ func _process(delta: float) -> void:
 		caught_cooldown -= delta
 	if player and player.global_position.y < -0.8 and caught_cooldown <= 0.0:
 		reset_player("Você caiu na água. Volte para a passarela!")
-	if player and return_door and not return_door.get("locked") and not plate_activated:
-		return_door.set("locked", true)
 
 func update_creature(delta: float) -> void:
 	if creature == null or player == null:
@@ -382,7 +380,7 @@ func update_creature(delta: float) -> void:
 	var distance := to_creature.length()
 	var look_direction := -camera_node.global_transform.basis.z
 	var looking := distance < 38.0 and look_direction.dot(to_creature.normalized()) > 0.94
-	if looking and not plate_activated and creature_stunned <= 0.0:
+	if looking and creature_stunned <= 0.0:
 		creature_active = true
 		var target := Vector3(player.global_position.x, creature.global_position.y, player.global_position.z)
 		var movement := target - creature.global_position
@@ -393,14 +391,14 @@ func update_creature(delta: float) -> void:
 	if creature_stunned > 0.0:
 		creature_stunned -= delta
 	var horizontal_distance := Vector2(creature.global_position.x - player.global_position.x, creature.global_position.z - player.global_position.z).length()
-	if horizontal_distance < 1.35 and not plate_activated and caught_cooldown <= 0.0:
+	if horizontal_distance < 1.35 and caught_cooldown <= 0.0:
 		reset_player("ELA TE ALCANÇOU! Não deixe que se aproxime.")
 
 	if valve_count == 3 and not plate_activated:
 		var plate_distance := Vector2(creature.global_position.x - pressure_plate_position.x, creature.global_position.z - pressure_plate_position.z).length()
 		if plate_distance < 1.65:
 			plate_activated = true
-			creature_stunned = 12.0
+			creature_stunned = 4.0
 			plate_light.light_energy = 4.0
 			plate_mesh.material_override = make_material(Color(0.8, 0.12, 0.025), 0.35, 0.55)
 			main_ref.show_message("A placa disparou! CORRA PARA A SAÍDA!")
@@ -455,6 +453,8 @@ func update_interaction_prompt() -> void:
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var prompt_label := main_ref.get("prompt") as Label
+	if main_ref.get("status") is Label and not plate_activated:
+		(main_ref.get("status") as Label).text = "Válvulas: %d/3" % valve_count
 	if not hit.is_empty():
 		var collider: Object = hit.get("collider")
 		if collider is Node and (collider as Node).has_meta("water_action"):
