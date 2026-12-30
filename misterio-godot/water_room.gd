@@ -29,6 +29,9 @@ var droplet_speeds: Array[float] = []
 var water_material: ShaderMaterial
 var plate_light: OmniLight3D
 var plate_mesh: MeshInstance3D
+var creature_captured := false
+var trap_frame: MeshInstance3D
+var trap_warning_lights: Array[OmniLight3D] = []
 
 func build(main: Node) -> void:
 	main_ref = main
@@ -87,6 +90,9 @@ void fragment() {
 	build_platform(Vector3(3.0, PLATFORM_HEIGHT, -23.8), Vector3(5.4, 0.42, 7.0), metal, hazard_yellow)
 	build_platform(Vector3(0, PLATFORM_HEIGHT, -30.7), Vector3(6.4, 0.42, 8.0), metal, hazard_yellow)
 
+	# Plataforma final: área de atração da armadilha, conectada à última passarela.
+	build_platform(Vector3(0, PLATFORM_HEIGHT, -36.8), Vector3(5.8, 0.42, 5.0), metal, hazard_yellow)
+
 	# Vigas e suportes sob as passarelas.
 	for pos in [Vector3(0, -0.7, -1.0), Vector3(-3.0, -0.7, -8.6), Vector3(0, -0.7, -16.2), Vector3(3.0, -0.7, -23.8), Vector3(0, -0.7, -30.7)]:
 		main.box(self, pos, Vector3(0.32, 2.5, 0.32), dark_metal)
@@ -124,20 +130,52 @@ void fragment() {
 	create_valve(Vector3(4.5, 0.95, -20.8), 2)
 	create_valve(Vector3(-1.8, 0.95, -29.2), 3)
 
-	# Placa de pressão submersa: só fica ativa depois das três válvulas.
+	# Armadilha final: plataforma metálica com poço central e sinalização vermelha.
+	pressure_plate_position = Vector3(0, 0.99, -36.8)
+	trap_frame = MeshInstance3D.new()
+	var frame_box := BoxMesh.new()
+	frame_box.size = Vector3(3.8, 0.18, 3.8)
+	trap_frame.mesh = frame_box
+	trap_frame.position = pressure_plate_position + Vector3(0, -0.12, 0)
+	trap_frame.material_override = make_material(Color(0.035, 0.045, 0.05), 0.42, 0.78)
+	add_child(trap_frame)
+
 	plate_mesh = MeshInstance3D.new()
 	var plate_box := BoxMesh.new()
-	plate_box.size = Vector3(2.4, 0.16, 2.4)
+	plate_box.size = Vector3(2.65, 0.08, 2.65)
 	plate_mesh.mesh = plate_box
 	plate_mesh.position = pressure_plate_position
-	plate_mesh.material_override = make_material(Color(0.28, 0.035, 0.025), 0.55, 0.4)
+	var plate_mat := make_material(Color(0.42, 0.012, 0.008), 0.28, 0.35)
+	plate_mat.emission_enabled = true
+	plate_mat.emission = Color(0.75, 0.012, 0.004)
+	plate_mat.emission_energy_multiplier = 0.7
+	plate_mesh.material_override = plate_mat
 	add_child(plate_mesh)
+
+	for side in [-1.0, 1.0]:
+		for axis in [0, 1]:
+			var strip := MeshInstance3D.new()
+			var strip_box := BoxMesh.new()
+			strip_box.size = Vector3(0.12, 0.035, 3.25) if axis == 0 else Vector3(3.25, 0.035, 0.12)
+			strip.mesh = strip_box
+			strip.position = pressure_plate_position + (Vector3(side * 1.72, 0.12, 0) if axis == 0 else Vector3(0, 0.12, side * 1.72))
+			strip.material_override = plate_mat
+			add_child(strip)
+
 	plate_light = OmniLight3D.new()
-	plate_light.position = pressure_plate_position + Vector3(0, 0.8, 0)
-	plate_light.light_color = Color(1.0, 0.04, 0.015)
+	plate_light.position = pressure_plate_position + Vector3(0, 1.0, 0)
+	plate_light.light_color = Color(1.0, 0.025, 0.008)
 	plate_light.light_energy = 0.0
-	plate_light.omni_range = 5.0
+	plate_light.omni_range = 7.0
 	add_child(plate_light)
+	for side in [-1.0, 1.0]:
+		var warning_light := OmniLight3D.new()
+		warning_light.position = pressure_plate_position + Vector3(side * 2.25, 0.65, 0)
+		warning_light.light_color = Color(1.0, 0.02, 0.005)
+		warning_light.light_energy = 0.0
+		warning_light.omni_range = 4.0
+		add_child(warning_light)
+		trap_warning_lights.append(warning_light)
 
 	# Porta de retorno: permanece trancada até o enigma ser resolvido.
 	return_door = main.build_door(Vector3(0, 0, 5.15), PI, false, self)
@@ -370,7 +408,7 @@ func _process(delta: float) -> void:
 		reset_player("Você caiu na água. Volte para a passarela!")
 
 func update_creature(delta: float) -> void:
-	if creature == null or player == null:
+	if creature == null or player == null or creature_captured:
 		return
 	var camera_node := player.get("camera") as Camera3D
 	if camera_node == null:
@@ -393,19 +431,41 @@ func update_creature(delta: float) -> void:
 	if horizontal_distance < 1.35 and caught_cooldown <= 0.0:
 		reset_player("ELA TE ALCANÇOU! Não deixe que se aproxime.")
 
-	if valve_count == 3 and not plate_activated:
+	if valve_count == 3 and not plate_activated and not creature_captured:
 		var plate_distance := Vector2(creature.global_position.x - pressure_plate_position.x, creature.global_position.z - pressure_plate_position.z).length()
-		if plate_distance < 1.65:
-			plate_activated = true
-			creature_stunned = 4.0
-			plate_light.light_energy = 4.0
-			plate_mesh.material_override = make_material(Color(0.8, 0.12, 0.025), 0.35, 0.55)
-			main_ref.show_message("A placa disparou! CORRA PARA A SAÍDA!")
-			return_door.set("locked", false)
-			return_door.set("title", "SAÍDA LIBERADA")
-			if main_ref.get("status") is Label:
-				(main_ref.get("status") as Label).text = "Saída liberada! Fuja!"
-			emit_signal("completed")
+		if plate_distance < 2.0:
+			trigger_creature_trap()
+
+func trigger_creature_trap() -> void:
+	plate_activated = true
+	creature_captured = true
+	creature_stunned = 99.0
+	creature_active = false
+	plate_light.light_energy = 5.5
+	for warning_light in trap_warning_lights:
+		warning_light.light_energy = 2.8
+	var activated_mat := make_material(Color(0.95, 0.025, 0.008), 0.22, 0.45)
+	activated_mat.emission_enabled = true
+	activated_mat.emission = Color(1.0, 0.012, 0.002)
+	activated_mat.emission_energy_multiplier = 3.5
+	plate_mesh.material_override = activated_mat
+	main_ref.show_message("A ARMADILHA PRENDEU A CRIATURA! CORRA PARA A SAÍDA!")
+	if main_ref.get("status") is Label:
+		(main_ref.get("status") as Label).text = "Criatura capturada! Fuja!"
+	var sink := create_tween()
+	sink.tween_property(creature, "position:y", -3.2, 1.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	sink.parallel().tween_property(creature, "scale", Vector3(0.18, 0.18, 0.18), 1.2)
+	sink.tween_callback(func():
+		creature.visible = false
+	)
+	var unlock := create_tween()
+	unlock.tween_interval(1.4)
+	unlock.tween_callback(func():
+		return_door.set("locked", false)
+		return_door.set("title", "SAÍDA LIBERADA")
+		main_ref.show_message("A saída está aberta! FUJA!")
+		emit_signal("completed")
+	)
 
 func reset_player(message_text: String) -> void:
 	caught_cooldown = 2.5
@@ -462,7 +522,7 @@ func update_interaction_prompt() -> void:
 	if valve_count < 3:
 		prompt_label.text = "Encontre as 3 válvulas  ·  G: sinalizador (2 cargas)  ·  Não deixe a criatura se aproximar"
 	elif not plate_activated:
-		prompt_label.text = "Olhe para a criatura e atraia-a até a placa vermelha"
+		prompt_label.text = "Atraia a criatura até a ARMADILHA VERMELHA"
 	else:
 		prompt_label.text = "CORRA! Volte à porta de saída"
 
