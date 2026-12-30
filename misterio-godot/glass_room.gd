@@ -12,6 +12,10 @@ var tiles: Array = []   # tiles[fileira][lado]
 var safe: Array = []
 var falling := false
 var done := false
+var room_lights: Array[OmniLight3D] = []
+var flicker_countdown := 4.0
+var flicker_time := 0.0
+var flicker_phase := 0.0
 
 func build(main: Node) -> void:
 	var stone: Material = main.material("teto", 0.5)
@@ -31,6 +35,7 @@ func build(main: Node) -> void:
 		light.light_energy = 0.8
 		light.omni_range = 7.0
 		add_child(light)
+		room_lights.append(light)
 	shuffle()
 
 func make_tile(pos: Vector3) -> Node3D:
@@ -112,6 +117,7 @@ func _physics_process(_delta: float) -> void:
 		var row := clampi(int((0.5 - p.z) / LENGTH), 0, ROWS - 1)
 		var side := 0 if p.x < 0.0 else 1
 		if side != safe[row]:
+			trigger_flicker(0.7)
 			var tile: StaticBody3D = tiles[row][side]
 			tile.visible = false
 			tile.collision_layer = 0
@@ -120,3 +126,36 @@ func _physics_process(_delta: float) -> void:
 	elif not done and p.z < -7.6 and p.y > -0.5 and absf(p.x) < 1.5:
 		done = true
 		completed.emit()
+
+
+# Oscilações breves nas luminárias deixam a travessia menos previsível,
+# sem prejudicar a leitura das placas ou a jogabilidade.
+func trigger_flicker(duration: float) -> void:
+	flicker_time = maxf(flicker_time, duration)
+	flicker_phase = 0.0
+
+func _process(delta: float) -> void:
+	if not player or room_lights.is_empty():
+		return
+	var p := to_local(player.global_position)
+	var player_in_room := absf(p.x) < 4.0 and p.z < 4.0 and p.z > -11.0
+	if not player_in_room:
+		for light in room_lights:
+			light.light_energy = 0.8
+		return
+
+	if flicker_time <= 0.0:
+		flicker_countdown -= delta
+		if flicker_countdown <= 0.0:
+			trigger_flicker(randf_range(0.18, 0.38))
+			flicker_countdown = randf_range(5.0, 8.0)
+
+	if flicker_time > 0.0:
+		flicker_time -= delta
+		flicker_phase += delta
+		var pulse := 0.12 if int(flicker_phase * 32.0) % 2 == 0 else 0.72
+		for light in room_lights:
+			light.light_energy = 0.8 * pulse
+	else:
+		for light in room_lights:
+			light.light_energy = 0.8
