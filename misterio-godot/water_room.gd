@@ -36,8 +36,7 @@ func build(main: Node) -> void:
 	var dark_metal := make_material(Color(0.025, 0.035, 0.04), 0.68, 0.55)
 	var concrete := make_material(Color(0.105, 0.125, 0.14), 0.92, 0.0)
 	var hazard_yellow := make_material(Color(0.78, 0.39, 0.055), 0.62, 0.25)
-	var rubber := make_material(Color(0.025, 0.03, 0.032), 0.9, 0.0)
-
+	
 	# Grande câmara subterrânea: 28 m de largura por quase 50 m de comprimento.
 	main.box(self, Vector3(0, -2.45, -18.5), Vector3(28.0, 0.35, 49.0), concrete)
 	main.box(self, Vector3(0, 4.9, -18.5), Vector3(28.0, 0.35, 49.0), concrete)
@@ -209,7 +208,7 @@ func create_valve(pos: Vector3, index: int) -> void:
 	axle_mesh.bottom_radius = 0.09
 	axle_mesh.height = 0.5
 	axle.mesh = axle_mesh
-	axle.position = pos + Vector3(0, 0.95, -0.32)
+	axle.position = pos + Vector3(0, 0.95, 0.32)
 	axle.rotation.x = PI / 2.0
 	axle.material_override = frame_mat
 	add_child(axle)
@@ -218,7 +217,7 @@ func create_valve(pos: Vector3, index: int) -> void:
 	torus.inner_radius = 0.25
 	torus.outer_radius = 0.34
 	wheel.mesh = torus
-	wheel.position = pos + Vector3(0, 1.12, -0.58)
+	wheel.position = pos + Vector3(0, 1.12, 0.58)
 	wheel.material_override = wheel_mat
 	add_child(wheel)
 	for spoke in range(4):
