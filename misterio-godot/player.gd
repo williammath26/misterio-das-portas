@@ -2,6 +2,13 @@ extends CharacterBody3D
 
 signal interact_requested
 signal flare_requested
+signal battery_empty
+
+const FLASHLIGHT_CAPACITY := 120.0
+const STARTING_BATTERY := 75.0
+var battery_remaining := STARTING_BATTERY
+var battery_depleted := false
+var flashlight_on := true
 
 const WALK := 2.2
 const RUN := 3.8
@@ -34,6 +41,7 @@ func _ready() -> void:
 	flashlight.light_energy = 4.0
 	flashlight.light_color = Color(1.0, 0.96, 0.86)
 	flashlight.shadow_enabled = true
+	flashlight.visible = flashlight_on
 	camera.add_child(flashlight)
 
 	ray.target_position = Vector3(0, 0, -2.0)
@@ -46,7 +54,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * SENSITIVITY, -1.4, 1.4)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_F:
-			flashlight.visible = not flashlight.visible
+			if battery_depleted or battery_remaining <= 0.0:
+				battery_empty.emit()
+			else:
+				flashlight_on = not flashlight_on
+				flashlight.visible = flashlight_on
 		elif event.physical_keycode == KEY_E:
 			var door := looking_at_door()
 			if door:
@@ -56,6 +68,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_G:
 			flare_requested.emit()
 
+func add_battery(seconds: float) -> void:
+	battery_remaining = minf(FLASHLIGHT_CAPACITY, battery_remaining + seconds)
+	battery_depleted = false
+	flashlight_on = true
+	flashlight.visible = true
+
 func looking_at_door() -> Node:
 	if ray.is_colliding():
 		var body := ray.get_collider() as Node
@@ -64,6 +82,13 @@ func looking_at_door() -> Node:
 	return null
 
 func _physics_process(delta: float) -> void:
+	if flashlight_on and not battery_depleted:
+		battery_remaining = maxf(0.0, battery_remaining - delta)
+		if battery_remaining <= 0.0:
+			battery_depleted = true
+			flashlight_on = false
+			flashlight.visible = false
+			battery_empty.emit()
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
