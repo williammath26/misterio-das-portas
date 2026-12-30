@@ -16,6 +16,9 @@ var player: CharacterBody3D
 var prompt := Label.new()
 var pause_label := Label.new()
 var red_light := OmniLight3D.new()
+var corridor_lights: Array[OmniLight3D] = []
+var ambient_playback: AudioStreamGeneratorPlayback
+var ambient_phase := 0.0
 var time := 0.0
 
 func _ready() -> void:
@@ -62,6 +65,17 @@ func build_environment() -> void:
 	red_light.light_color = Color(1.0, 0.08, 0.04)
 	red_light.omni_range = 6.0
 	world.add_child(red_light)
+
+	# Ambiência procedural: um zumbido grave e discreto, sem depender de arquivos externos.
+	var ambient_stream := AudioStreamGenerator.new()
+	ambient_stream.mix_rate = 22050
+	ambient_stream.buffer_length = 0.5
+	var ambient_player := AudioStreamPlayer.new()
+	ambient_player.stream = ambient_stream
+	ambient_player.volume_db = -25.0
+	world.add_child(ambient_player)
+	ambient_player.play()
+	ambient_playback = ambient_player.get_stream_playback() as AudioStreamGeneratorPlayback
 
 func material(texture: String, scale: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -124,6 +138,28 @@ func build_corridor() -> void:
 	var exit_door := build_door(Vector3(0, 0, -13.94), 0.0, false, world)
 	exit_door.title = "Saída"
 	exit_door.locked = true
+
+	# Luzes frias e isoladas sobre cada porta do corredor.
+	add_door_light(Vector3(-1.12, 2.68, -3.5))
+	add_door_light(Vector3(1.12, 2.68, -6.0))
+	add_door_light(Vector3(-1.12, 2.68, -9.0))
+	add_door_light(Vector3(0.0, 2.68, -13.94))
+
+func add_door_light(pos: Vector3) -> void:
+	var fixture := flat(Color(0.72, 0.78, 0.9))
+	fixture.emission_enabled = true
+	fixture.emission = Color(0.48, 0.58, 0.82)
+	fixture.emission_energy_multiplier = 1.4
+	box(world, pos + Vector3(0, 0.12, 0), Vector3(0.38, 0.07, 0.2), fixture, false)
+
+	var lamp := OmniLight3D.new()
+	lamp.position = pos
+	lamp.light_color = Color(0.66, 0.74, 1.0)
+	lamp.light_energy = 1.05
+	lamp.omni_range = 3.8
+	lamp.shadow_enabled = true
+	world.add_child(lamp)
+	corridor_lights.append(lamp)
 
 # A frente da porta fica no eixo +Z do nó.
 func build_door(pos: Vector3, angle: float, ajar: bool, parent: Node3D) -> Node3D:
@@ -212,12 +248,27 @@ func set_paused(value: bool) -> void:
 	pause_label.visible = value
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value else Input.MOUSE_MODE_CAPTURED
 
+func update_ambience() -> void:
+	if ambient_playback == null:
+		return
+	var frames := ambient_playback.get_frames_available()
+	for i in range(frames):
+		var t := ambient_phase / 22050.0
+		var swell := 0.7 + sin(t * 0.19) * 0.3
+		var hum := (sin(TAU * 47.0 * t) * 0.012 + sin(TAU * 61.0 * t) * 0.006) * swell
+		ambient_playback.push_frame(Vector2(hum, hum))
+		ambient_phase += 1.0
+
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		prompt.text = ""
 		return
 	time += delta
 	red_light.light_energy = 1.4 + sin(time * 11.0) * sin(time * 2.7) * 0.5
+	for i in range(corridor_lights.size()):
+		var lamp := corridor_lights[i]
+		lamp.light_energy = 0.92 + sin(time * (1.7 + i * 0.23) + i) * 0.08
+	update_ambience()
 	message_time -= delta
 	message.visible = message_time > 0.0
 	var door: Node = player.looking_at_door()
