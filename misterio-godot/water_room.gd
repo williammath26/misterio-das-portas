@@ -106,9 +106,10 @@ void fragment() {
 	for island_pos in island_positions:
 		build_platform(island_pos, Vector3(6.2, 0.42, 4.8), metal, hazard_yellow)
 
-	# Degraus de saída ligam o fundo alagado à plataforma de entrada.
-	main.box(self, Vector3(0, -1.30, 1.0), Vector3(4.0, 0.35, 1.6), metal)
-	main.box(self, Vector3(0, -0.55, 2.0), Vector3(4.0, 0.35, 1.4), metal)
+	# Escadaria de retorno: permite sair do fundo alagado e alcançar a porta.
+	main.box(self, Vector3(0, -1.30, 3.1), Vector3(4.0, 0.35, 0.9), metal)
+	main.box(self, Vector3(0, -0.75, 3.95), Vector3(4.0, 0.35, 0.9), metal)
+	main.box(self, Vector3(0, -0.20, 4.8), Vector3(4.0, 0.35, 0.9), metal)
 
 	# Suportes altos, pilares e travessas destacam a escala da instalação.
 	for pos in [Vector3(-5.0, -0.1, -13.0), Vector3(5.0, -0.1, -26.0), Vector3(-5.0, -0.1, -40.0), Vector3(5.0, -0.1, -54.0)]:
@@ -359,7 +360,7 @@ func add_creature_sphere(pos: Vector3, scale: Vector3, mat: Material) -> void:
 	creature.add_child(part)
 
 func build_droplets() -> void:
-	for origin in [Vector3(-8.0, 3.4, -6.0), Vector3(9.0, 3.2, -18.0), Vector3(-7.0, 3.3, -30.0), Vector3(5.0, 3.5, -38.0)]:
+	for origin in [Vector3(-8.0, 3.4, -6.0), Vector3(9.0, 3.2, -18.0), Vector3(-7.0, 3.3, -30.0), Vector3(5.0, 3.5, -38.0), Vector3(-11.0, 3.4, -49.0), Vector3(12.0, 3.2, -59.0)]:
 		var drop := MeshInstance3D.new()
 		var sphere := SphereMesh.new()
 		sphere.radius = 0.035
@@ -576,7 +577,7 @@ func update_interaction_prompt() -> void:
 			prompt_label.text = "[E] Girar válvula"
 			return
 	if valve_count < 3:
-		prompt_label.text = "Encontre as 3 válvulas  ·  G: sinalizador (2 cargas)  ·  Não deixe a criatura se aproximar"
+		prompt_label.text = "Encontre as 3 válvulas  ·  Na água ela persegue você; suba nas plataformas  ·  G: sinalizador"
 	elif not plate_activated:
 		prompt_label.text = "Atraia a criatura até a ARMADILHA VERMELHA"
 	else:
