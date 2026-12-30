@@ -1,11 +1,11 @@
 6d3b77f294a95ad2bb592a87da89201d
-::res://::1798653526
+::res://::1798654077
 door.gd::GDScript::8705415638525364155::1798653174::0::1::::<>Node3D<><>0<>0<><>::
 glass_room.gd::GDScript::671489126553011211::1798653174::0::1::::<>Node3D<><>0<>0<><>::
-main.gd::GDScript::5725825535789141689::1798653174::0::1::::<>Node3D<><>0<>0<><>::
+main.gd::GDScript::5725825535789141689::1798654064::0::1::::<>Node3D<><>0<>0<><>::
 main.tscn::PackedScene::-1::1798653174::0::1::::<><><>0<>0<><>::res://main.gd
-player.gd::GDScript::3940137400663040221::1798653174::0::1::::<>CharacterBody3D<><>0<>0<><>::
-::res://texturas/::1798653188
+player.gd::GDScript::3940137400663040221::1798653765::0::1::::<>CharacterBody3D<><>0<>0<><>::
+::res://texturas/::1798653527
 lambri.png::CompressedTexture2D::8734859704296220484::1798653174::1798653526::1::::<><><>0<>0<>bdadc5af54a37b685a2a5ab96636ad11<>res://.godot/imported/lambri.png-7272f9c50aeac969ff268832844f68ff.ctex::
 papel.png::CompressedTexture2D::7437420173295748894::1798653174::1798653527::1::::<><><>0<>0<>8086428f038ca9cd19ea61ed8329ed99<>res://.godot/imported/papel.png-94c49e9f35f6f364bfe299c328b261ab.ctex::
 piso.png::CompressedTexture2D::6751119937712450891::1798653174::1798653526::1::::<><><>0<>0<>27c91794fa566a0a0c5ad8b335c7eb19<>res://.godot/imported/piso.png-fddfe0a153a617b1f3889a23392c6be9.ctex::
