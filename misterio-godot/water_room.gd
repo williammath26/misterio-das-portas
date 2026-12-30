@@ -441,7 +441,7 @@ func update_creature(delta: float) -> void:
 	if camera_node == null:
 		return
 	var local_player := to_local(player.global_position)
-	var player_on_platform := local_player.y > -0.35
+	var player_on_platform := local_player.y > -1.2
 	var player_in_water := not player_on_platform
 	var to_player := player.global_position - creature.global_position
 	var horizontal := Vector3(to_player.x, 0.0, to_player.z)
