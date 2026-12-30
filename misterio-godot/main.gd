@@ -3,9 +3,12 @@ extends Node3D
 const Player := preload("res://player.gd")
 const Door := preload("res://door.gd")
 const GlassRoom := preload("res://glass_room.gd")
+const WaterRoom := preload("res://water_room.gd")
 const GLASS_POSITION := Vector3(-60, 0, 0)
+const WATER_POSITION := Vector3(60, 0, 0)
 
 var glass_room: Node3D
+var water_room: Node3D
 var fade := ColorRect.new()
 var status := Label.new()
 var message := Label.new()
@@ -39,6 +42,12 @@ func _ready() -> void:
 	glass_room.build(self)
 	glass_room.fell.connect(show_message.bind("Você caiu. Observe as rachaduras."))
 	glass_room.completed.connect(on_glass_completed)
+
+	water_room = WaterRoom.new()
+	water_room.position = WATER_POSITION
+	world.add_child(water_room)
+	water_room.build(self)
+
 	var back := build_door(Vector3(0, 0, -10.1), 0.0, false, glass_room)
 	back.title = "Voltar ao corredor"
 	back.action = travel.bind(back, Vector3(0, 0.05, -3.5), -PI / 2)
@@ -133,7 +142,9 @@ func build_corridor() -> void:
 	var glass := build_door(Vector3(-1.24, 0, -3.5), PI / 2, false, world)
 	glass.title = "Porta do Vidro"
 	glass.action = travel.bind(glass, GLASS_POSITION + GlassRoom.START, 0.0)
-	build_door(Vector3(1.24, 0, -6.0), -PI / 2, true, world).title = "Porta da Água"
+	var water_door := build_door(Vector3(1.24, 0, -6.0), -PI / 2, true, world)
+	water_door.title = "Porta da Água"
+	water_door.action = travel.bind(water_door, WATER_POSITION + WaterRoom.START, 0.0)
 	build_door(Vector3(-1.24, 0, -9.0), PI / 2, false, world).title = "Porta do Labirinto"
 	var exit_door := build_door(Vector3(0, 0, -13.94), 0.0, false, world)
 	exit_door.title = "Saída"
