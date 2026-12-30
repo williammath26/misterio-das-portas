@@ -179,7 +179,7 @@ func _process(delta: float) -> void:
 			light.light_energy = 0.9
 		return
 
-	if player.battery_depleted:
+	if bool(player.get("battery_depleted")):
 		if flicker_time <= 0.0:
 			flicker_countdown -= delta
 			if flicker_countdown <= 0.0:
