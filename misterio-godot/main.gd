@@ -50,7 +50,7 @@ func _ready() -> void:
 	water_room.build(self)
 	water_room.connect("completed", Callable(self, "on_water_completed"))
 
-	var back := build_door(Vector3(0, 0, -10.1), 0.0, false, glass_room)
+	var back := build_door(Vector3(0, 0, -26.8), 0.0, false, glass_room)
 	back.title = "Voltar ao corredor"
 	back.action = travel.bind(back, Vector3(0, 0.05, -3.5), -PI / 2)
 
@@ -289,7 +289,7 @@ func _process(delta: float) -> void:
 	message_time -= delta
 	message.visible = message_time > 0.0
 	var water_local := water_room.to_local(player.global_position)
-	var inside_water_room := absf(water_local.x) < 14.0 and water_local.z > -43.5 and water_local.z < 6.0
+	var inside_water_room := absf(water_local.x) < 19.5 and water_local.z > -65.0 and water_local.z < 7.0
 	if not inside_water_room:
 		var door: Node = player.looking_at_door()
 		prompt.text = door.prompt_text() if door else "WASD andar  ·  Shift correr  ·  Espaço pular  ·  F lanterna  ·  ESC pausar"

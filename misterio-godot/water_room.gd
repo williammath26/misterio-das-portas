@@ -5,14 +5,15 @@ signal completed
 const START := Vector3(0, 0.82, 2.2)
 const WATER_LEVEL := 0.08
 const PLATFORM_HEIGHT := 0.72
-const CREATURE_SPEED := 1.35
+const ISLAND_HEIGHT := -0.8
+const CREATURE_SPEED := 2.05
 
 var player: CharacterBody3D
 var main_ref: Node
 var return_door: Node3D
 var creature: Node3D
-var creature_spawn := Vector3(0, -0.38, -41.0)
-var pressure_plate_position := Vector3(0, -0.12, -34.5)
+var creature_spawn := Vector3(0, -0.95, -61.0)
+var pressure_plate_position := Vector3(0, 0.99, -1.5)
 var room_lights: Array[OmniLight3D] = []
 var valve_wheels: Array[MeshInstance3D] = []
 var valve_count := 0
@@ -41,19 +42,20 @@ func build(main: Node) -> void:
 	var concrete := make_material(Color(0.105, 0.125, 0.14), 0.92, 0.0)
 	var hazard_yellow := make_material(Color(0.78, 0.39, 0.055), 0.62, 0.25)
 	
-	# Grande câmara subterrânea: 28 m de largura por quase 50 m de comprimento.
-	main.box(self, Vector3(0, -2.45, -18.5), Vector3(28.0, 0.35, 49.0), concrete)
-	main.box(self, Vector3(0, 4.9, -18.5), Vector3(28.0, 0.35, 49.0), concrete)
-	main.box(self, Vector3(-14.0, 1.2, -18.5), Vector3(0.35, 7.0, 49.0), concrete)
-	main.box(self, Vector3(14.0, 1.2, -18.5), Vector3(0.35, 7.0, 49.0), concrete)
-	main.box(self, Vector3(0, 1.2, -43.0), Vector3(28.0, 7.0, 0.35), concrete)
+	# Câmara industrial ampliada: 40 m de largura por quase 70 m de comprimento.
+	# O piso fica mais próximo da superfície para permitir sair da água e alcançar ilhas.
+	main.box(self, Vector3(0, -2.0, -29.5), Vector3(40.0, 0.35, 69.0), concrete)
+	main.box(self, Vector3(0, 5.0, -29.5), Vector3(40.0, 0.35, 69.0), concrete)
+	main.box(self, Vector3(-20.0, 1.5, -29.5), Vector3(0.35, 7.0, 69.0), concrete)
+	main.box(self, Vector3(20.0, 1.5, -29.5), Vector3(0.35, 7.0, 69.0), concrete)
+	main.box(self, Vector3(0, 1.5, -64.0), Vector3(40.0, 7.0, 0.35), concrete)
 
-	# Água profunda cobrindo o piso inferior.
+	# Água cobre o piso inferior; o jogador pode cair nela e continuar explorando.
 	var water := MeshInstance3D.new()
 	var water_plane := PlaneMesh.new()
-	water_plane.size = Vector2(27.2, 48.0)
+	water_plane.size = Vector2(39.2, 68.0)
 	water.mesh = water_plane
-	water.position = Vector3(0, WATER_LEVEL, -18.5)
+	water.position = Vector3(0, WATER_LEVEL, -29.5)
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
@@ -78,11 +80,11 @@ void fragment() {
 
 	# Tanques industriais e tubulações nas laterais.
 	for side in [-1.0, 1.0]:
-		for z in [-7.0, -19.0, -31.0]:
-			make_cylinder(Vector3(side * 10.8, 0.55, z), 2.0, 5.8, concrete)
-			make_pipe(Vector3(side * 12.6, 2.9, z - 2.0), Vector3(0.24, 0.24, 9.0), metal)
-			make_pipe(Vector3(side * 8.9, 3.8, z + 1.0), Vector3(0.18, 0.18, 7.0), metal)
-		make_pipe(Vector3(side * 13.1, 1.6, -18.5), Vector3(0.3, 0.3, 43.0), dark_metal)
+		for z in [-10.0, -27.0, -44.0, -58.0]:
+			make_cylinder(Vector3(side * 15.8, 0.35, z), 2.2, 5.8, concrete)
+			make_pipe(Vector3(side * 18.1, 2.9, z - 2.0), Vector3(0.28, 0.28, 12.0), metal)
+			make_pipe(Vector3(side * 13.0, 3.8, z + 1.0), Vector3(0.20, 0.20, 10.0), metal)
+		make_pipe(Vector3(side * 18.7, 1.6, -29.5), Vector3(0.34, 0.34, 62.0), dark_metal)
 
 	# Plataforma inicial com a armadilha perto do ponto de nascimento.
 	# O vão fica coberto por uma placa com colisão até a captura.
@@ -98,28 +100,30 @@ void fragment() {
 	for side in [-1.0, 1.0]:
 		main_ref.box(self, Vector3(side * 1.325, PLATFORM_HEIGHT + 0.24, trap_z), Vector3(0.10, 0.06, 2.85), hazard_yellow, false)
 		main_ref.box(self, Vector3(0, PLATFORM_HEIGHT + 0.24, trap_z + side * 1.325), Vector3(2.85, 0.06, 0.10), hazard_yellow, false)
-	# Passarelas em zigue-zague. Os vãos exigem pequenos saltos.
-	build_platform(Vector3(-3.0, PLATFORM_HEIGHT, -8.6), Vector3(5.4, 0.42, 7.0), metal, hazard_yellow)
-	build_platform(Vector3(0, PLATFORM_HEIGHT, -16.2), Vector3(5.2, 0.42, 7.0), metal, hazard_yellow)
-	build_platform(Vector3(3.0, PLATFORM_HEIGHT, -23.8), Vector3(5.4, 0.42, 7.0), metal, hazard_yellow)
-	build_platform(Vector3(0, PLATFORM_HEIGHT, -30.7), Vector3(6.4, 0.42, 8.0), metal, hazard_yellow)
+	# Ilhas metálicas mais baixas e bem afastadas umas das outras.
+	# O jogador pode atravessar a água pelo fundo e saltar para essas plataformas.
+	var island_positions := [Vector3(-5.0, ISLAND_HEIGHT, -13.0), Vector3(5.0, ISLAND_HEIGHT, -26.0), Vector3(-5.0, ISLAND_HEIGHT, -40.0), Vector3(5.0, ISLAND_HEIGHT, -54.0)]
+	for island_pos in island_positions:
+		build_platform(island_pos, Vector3(6.2, 0.42, 4.8), metal, hazard_yellow)
 
-	# Plataforma final normal; a armadilha foi trazida para a entrada.
-	build_platform(Vector3(0, PLATFORM_HEIGHT, -36.0), Vector3(6.4, 0.42, 6.0), metal, hazard_yellow)
+	# Escadaria de retorno: permite sair do fundo alagado e alcançar a porta.
+	main.box(self, Vector3(0, -1.30, 3.1), Vector3(4.0, 0.35, 0.9), metal)
+	main.box(self, Vector3(0, -0.75, 3.95), Vector3(4.0, 0.35, 0.9), metal)
+	main.box(self, Vector3(0, -0.20, 4.8), Vector3(4.0, 0.35, 0.9), metal)
 
-	# Vigas e suportes sob as passarelas.
-	for pos in [Vector3(0, -0.7, -1.0), Vector3(-3.0, -0.7, -8.6), Vector3(0, -0.7, -16.2), Vector3(3.0, -0.7, -23.8), Vector3(0, -0.7, -30.7)]:
-		main.box(self, pos, Vector3(0.32, 2.5, 0.32), dark_metal)
-		main.box(self, pos + Vector3(0, -1.0, 0), Vector3(1.4, 0.18, 1.4), metal)
+	# Suportes altos, pilares e travessas destacam a escala da instalação.
+	for pos in [Vector3(-5.0, -0.1, -13.0), Vector3(5.0, -0.1, -26.0), Vector3(-5.0, -0.1, -40.0), Vector3(5.0, -0.1, -54.0)]:
+		main.box(self, pos, Vector3(0.42, 3.2, 0.42), dark_metal)
+		main.box(self, pos + Vector3(0, -1.45, 0), Vector3(1.8, 0.18, 1.8), metal)
 
-	# Estruturas superiores, cabos e luminárias industriais.
-	for z in [-3.0, -11.0, -19.0, -27.0, -35.0]:
-		main.box(self, Vector3(0, 4.25, z), Vector3(27.0, 0.22, 0.28), dark_metal, false)
+	# Estruturas superiores, cabos e luminárias industriais por toda a extensão.
+	for z in [-4.0, -15.0, -27.0, -39.0, -51.0, -61.0]:
+		main.box(self, Vector3(0, 4.25, z), Vector3(39.0, 0.22, 0.28), dark_metal, false)
 		var lamp := OmniLight3D.new()
 		lamp.position = Vector3(0, 3.95, z)
 		lamp.light_color = Color(0.48, 0.68, 0.76)
 		lamp.light_energy = 1.6
-		lamp.omni_range = 10.0
+		lamp.omni_range = 13.0
 		lamp.shadow_enabled = true
 		add_child(lamp)
 		room_lights.append(lamp)
@@ -131,18 +135,18 @@ void fragment() {
 
 	# Luzes vermelhas de emergência nas paredes.
 	for side in [-1.0, 1.0]:
-		for z in [-5.0, -17.0, -29.0, -40.0]:
+		for z in [-8.0, -23.0, -38.0, -53.0, -61.0]:
 			var warning := OmniLight3D.new()
-			warning.position = Vector3(side * 13.35, 2.1, z)
+			warning.position = Vector3(side * 19.0, 2.1, z)
 			warning.light_color = Color(0.9, 0.035, 0.018)
 			warning.light_energy = 0.75
 			warning.omni_range = 5.5
 			add_child(warning)
 
-	# Três válvulas distribuídas ao longo do percurso.
-	create_valve(Vector3(-4.5, 0.95, -9.4), 1)
-	create_valve(Vector3(4.5, 0.95, -20.8), 2)
-	create_valve(Vector3(-1.8, 0.95, -29.2), 3)
+	# Válvulas posicionadas em ilhas distantes, incentivando explorar a câmara.
+	create_valve(Vector3(-5.0, ISLAND_HEIGHT, -13.0), 1)
+	create_valve(Vector3(5.0, ISLAND_HEIGHT, -26.0), 2)
+	create_valve(Vector3(5.0, ISLAND_HEIGHT, -54.0), 3)
 
 	# Armadilha vermelha perto do nascimento do jogador (START fica em z=2.2).
 	# A placa é um piso físico: só perde a colisão quando a criatura é capturada.
@@ -219,7 +223,7 @@ void fragment() {
 		if not player.is_connected("flare_requested", flare_callback):
 			player.connect("flare_requested", flare_callback)
 	if main_ref.get("status") is Label:
-		(main_ref.get("status") as Label).text = "Válvulas: 0/3 | A criatura só se move quando observada"
+		(main_ref.get("status") as Label).text = "Válvulas: 0/3 | Na água, fuja do Observador; nas plataformas, mantenha distância"
 
 func make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -356,7 +360,7 @@ func add_creature_sphere(pos: Vector3, scale: Vector3, mat: Material) -> void:
 	creature.add_child(part)
 
 func build_droplets() -> void:
-	for origin in [Vector3(-8.0, 3.4, -6.0), Vector3(9.0, 3.2, -18.0), Vector3(-7.0, 3.3, -30.0), Vector3(5.0, 3.5, -38.0)]:
+	for origin in [Vector3(-8.0, 3.4, -6.0), Vector3(9.0, 3.2, -18.0), Vector3(-7.0, 3.3, -30.0), Vector3(5.0, 3.5, -38.0), Vector3(-11.0, 3.4, -49.0), Vector3(12.0, 3.2, -59.0)]:
 		var drop := MeshInstance3D.new()
 		var sphere := SphereMesh.new()
 		sphere.radius = 0.035
@@ -418,7 +422,7 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	var local_player := to_local(player.global_position)
-	var player_inside := absf(local_player.x) < 14.0 and local_player.z > -43.5 and local_player.z < 6.0
+	var player_inside := absf(local_player.x) < 19.5 and local_player.z > -65.0 and local_player.z < 7.0
 	if not player_inside:
 		return
 	update_ambience()
@@ -428,8 +432,8 @@ func _process(delta: float) -> void:
 	update_interaction_prompt()
 	if caught_cooldown > 0.0:
 		caught_cooldown -= delta
-	if player and player.global_position.y < -0.8 and caught_cooldown <= 0.0:
-		reset_player("Você caiu na água. Volte para a passarela!")
+	# Cair na água não reinicia o jogador: o fundo da câmara é explorável.
+	# O Observador passa a persegui-lo enquanto estiver submerso.
 
 func update_creature(delta: float) -> void:
 	if creature == null or player == null or creature_captured:
@@ -437,18 +441,27 @@ func update_creature(delta: float) -> void:
 	var camera_node := player.get("camera") as Camera3D
 	if camera_node == null:
 		return
-	var to_creature := creature.global_position - camera_node.global_position
-	var distance := to_creature.length()
-	var look_direction := -camera_node.global_transform.basis.z
-	var looking := distance < 38.0 and look_direction.dot(to_creature.normalized()) > 0.94
-	if looking and creature_stunned <= 0.0:
-		creature_active = true
-		var target := Vector3(player.global_position.x, creature.global_position.y, player.global_position.z)
-		var movement := target - creature.global_position
-		movement.y = 0.0
-		if movement.length() > 0.1:
-			creature.global_position += movement.normalized() * CREATURE_SPEED * delta
-			creature.look_at(Vector3(player.global_position.x, creature.global_position.y, player.global_position.z), Vector3.UP)
+	var local_player := to_local(player.global_position)
+	var player_on_platform := player.is_on_floor() and local_player.y > -1.2
+	var player_in_water := not player_on_platform
+	var to_player := player.global_position - creature.global_position
+	var horizontal := Vector3(to_player.x, 0.0, to_player.z)
+	if creature_stunned <= 0.0:
+		if player_in_water:
+			# Na água, o Observador persegue o jogador mesmo sem ser observado.
+			creature_active = true
+			var water_target_y := player.global_position.y + 0.35
+			creature.global_position.y = lerpf(creature.global_position.y, water_target_y, minf(delta * 1.8, 1.0))
+			if horizontal.length() > 0.1:
+				creature.global_position += horizontal.normalized() * CREATURE_SPEED * delta
+				creature.look_at(Vector3(player.global_position.x, creature.global_position.y, player.global_position.z), Vector3.UP)
+		else:
+			# Ao subir numa ilha, a criatura recua para a água e se afasta.
+			creature_active = false
+			var away := Vector3(creature.global_position.x - player.global_position.x, 0.0, creature.global_position.z - player.global_position.z)
+			if away.length() > 0.1 and away.length() < 9.0:
+				creature.global_position += away.normalized() * (CREATURE_SPEED * 0.85) * delta
+			creature.global_position.y = lerpf(creature.global_position.y, WATER_LEVEL - 0.5, minf(delta * 1.2, 1.0))
 	if creature_stunned > 0.0:
 		creature_stunned -= delta
 	# A armadilha tem prioridade sobre o contato: se a criatura alcançou o poço,
@@ -463,8 +476,8 @@ func update_creature(delta: float) -> void:
 			return
 
 	var horizontal_distance := Vector2(creature.global_position.x - player.global_position.x, creature.global_position.z - player.global_position.z).length()
-	if horizontal_distance < 1.35 and caught_cooldown <= 0.0:
-		reset_player("ELA TE ALCANÇOU! Não deixe que se aproxime.")
+	if horizontal_distance < 1.35 and caught_cooldown <= 0.0 and player_in_water:
+		reset_player("ELA TE ALCANÇOU NA ÁGUA! Suba em uma plataforma para escapar.")
 
 func trigger_creature_trap() -> void:
 	plate_activated = true
@@ -564,7 +577,7 @@ func update_interaction_prompt() -> void:
 			prompt_label.text = "[E] Girar válvula"
 			return
 	if valve_count < 3:
-		prompt_label.text = "Encontre as 3 válvulas  ·  G: sinalizador (2 cargas)  ·  Não deixe a criatura se aproximar"
+		prompt_label.text = "Encontre as 3 válvulas  ·  Na água ela persegue você; suba nas plataformas  ·  G: sinalizador"
 	elif not plate_activated:
 		prompt_label.text = "Atraia a criatura até a ARMADILHA VERMELHA"
 	else:
@@ -574,7 +587,7 @@ func _on_player_flare() -> void:
 	if player == null or creature == null:
 		return
 	var local_player := to_local(player.global_position)
-	if absf(local_player.x) >= 14.0 or local_player.z <= -43.5 or local_player.z >= 6.0:
+	if absf(local_player.x) >= 19.5 or local_player.z <= -65.0 or local_player.z >= 7.0:
 		return
 	var charges := int(player.get_meta("flare_charges", 2))
 	if charges <= 0:
