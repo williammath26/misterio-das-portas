@@ -223,7 +223,7 @@ void fragment() {
 		if not player.is_connected("flare_requested", flare_callback):
 			player.connect("flare_requested", flare_callback)
 	if main_ref.get("status") is Label:
-		(main_ref.get("status") as Label).text = "Válvulas: 0/3 | A criatura só se move quando observada"
+		(main_ref.get("status") as Label).text = "Válvulas: 0/3 | Na água, fuja do Observador; nas plataformas, mantenha distância"
 
 func make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
