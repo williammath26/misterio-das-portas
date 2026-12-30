@@ -87,13 +87,14 @@ void fragment() {
 	# Plataforma inicial com a armadilha perto do ponto de nascimento.
 	# O vão fica coberto por uma placa com colisão até a captura.
 	var trap_z := -1.5
-	main_ref.box(self, Vector3(-2.45, PLATFORM_HEIGHT, trap_z), Vector3(0.9, 0.42, 8.0), metal)
-	main_ref.box(self, Vector3(2.45, PLATFORM_HEIGHT, trap_z), Vector3(0.9, 0.42, 8.0), metal)
-	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z - 3.55), Vector3(4.0, 0.42, 0.9), metal)
-	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z + 3.55), Vector3(4.0, 0.42, 0.9), metal)
+	# Quatro bordas deixam uma abertura exatamente do tamanho da placa (2.65 x 2.65).
+	main_ref.box(self, Vector3(-1.775, PLATFORM_HEIGHT, trap_z), Vector3(0.9, 0.42, 8.0), metal)
+	main_ref.box(self, Vector3(1.775, PLATFORM_HEIGHT, trap_z), Vector3(0.9, 0.42, 8.0), metal)
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z - 1.775), Vector3(4.45, 0.42, 0.9), metal)
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z + 1.775), Vector3(4.45, 0.42, 0.9), metal)
 	for side in [-1.0, 1.0]:
-		main_ref.box(self, Vector3(side * 1.78, PLATFORM_HEIGHT + 0.24, trap_z), Vector3(0.10, 0.06, 3.9), hazard_yellow, false)
-		main_ref.box(self, Vector3(0, PLATFORM_HEIGHT + 0.24, trap_z + side * 2.08), Vector3(3.65, 0.06, 0.10), hazard_yellow, false)
+		main_ref.box(self, Vector3(side * 1.325, PLATFORM_HEIGHT + 0.24, trap_z), Vector3(0.10, 0.06, 2.85), hazard_yellow, false)
+		main_ref.box(self, Vector3(0, PLATFORM_HEIGHT + 0.24, trap_z + side * 1.325), Vector3(2.85, 0.06, 0.10), hazard_yellow, false)
 	# Passarelas em zigue-zague. Os vãos exigem pequenos saltos.
 	build_platform(Vector3(-3.0, PLATFORM_HEIGHT, -8.6), Vector3(5.4, 0.42, 7.0), metal, hazard_yellow)
 	build_platform(Vector3(0, PLATFORM_HEIGHT, -16.2), Vector3(5.2, 0.42, 7.0), metal, hazard_yellow)
