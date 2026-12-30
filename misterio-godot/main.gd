@@ -23,6 +23,11 @@ var corridor_lights: Array[OmniLight3D] = []
 var ambient_playback: AudioStreamGeneratorPlayback
 var ambient_phase := 0.0
 var time := 0.0
+var world_environment: WorldEnvironment
+var battery_label := Label.new()
+var power_flicker_countdown := 3.0
+var power_flicker_time := 0.0
+var power_flicker_phase := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -50,6 +55,15 @@ func _ready() -> void:
 	water_room.build(self)
 	water_room.connect("completed", Callable(self, "on_water_completed"))
 
+	player.battery_empty.connect(func(): show_message("A LANTERNA APAGOU! Encontre pilhas para voltar a enxergar."))
+	# Pilhas ficam em pontos de exploração das três áreas; são coletadas ao tocar nelas.
+	create_battery_pickup(world, Vector3(0.0, 0.35, -11.4), 60.0)
+	create_battery_pickup(glass_room, Vector3(-1.65, 0.28, 2.0), 60.0)
+	create_battery_pickup(glass_room, Vector3(1.65, 0.28, -24.7), 60.0)
+	create_battery_pickup(water_room, Vector3(2.45, 1.0, 1.0), 60.0)
+	create_battery_pickup(water_room, Vector3(-5.0, -0.32, -13.0), 60.0)
+	create_battery_pickup(water_room, Vector3(5.0, -0.32, -54.0), 60.0)
+
 	var back := build_door(Vector3(0, 0, -26.8), 0.0, false, glass_room)
 	back.title = "Voltar ao corredor"
 	back.action = travel.bind(back, Vector3(0, 0.05, -3.5), -PI / 2)
@@ -68,9 +82,9 @@ func build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.015, 0.018, 0.025)
 	env.fog_density = 0.07
-	var node := WorldEnvironment.new()
-	node.environment = env
-	world.add_child(node)
+	world_environment = WorldEnvironment.new()
+	world_environment.environment = env
+	world.add_child(world_environment)
 
 	red_light.position = Vector3(0, 2.6, -13.2)
 	red_light.light_color = Color(1.0, 0.08, 0.04)
@@ -202,6 +216,49 @@ func build_door(pos: Vector3, angle: float, ajar: bool, parent: Node3D) -> Node3
 		hinge.rotation.y = -0.3
 	return hinge
 
+func create_battery_pickup(parent: Node3D, pos: Vector3, charge_seconds: float) -> void:
+	var pickup := Area3D.new()
+	pickup.position = pos
+	pickup.collision_layer = 0
+	pickup.collision_mask = 1
+	pickup.monitoring = true
+	var trigger := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.85
+	trigger.shape = sphere
+	pickup.add_child(trigger)
+
+	var battery_material := flat(Color(0.55, 0.82, 0.32))
+	battery_material.metallic = 0.55
+	battery_material.roughness = 0.3
+	battery_material.emission_enabled = true
+	battery_material.emission = Color(0.22, 0.62, 0.08)
+	battery_material.emission_energy_multiplier = 1.25
+	var cell := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 0.17
+	cylinder.bottom_radius = 0.17
+	cylinder.height = 0.48
+	cell.mesh = cylinder
+	cell.material_override = battery_material
+	pickup.add_child(cell)
+	var cap := MeshInstance3D.new()
+	var cap_mesh := BoxMesh.new()
+	cap_mesh.size = Vector3(0.13, 0.07, 0.13)
+	cap.mesh = cap_mesh
+	cap.position.y = 0.27
+	cap.material_override = flat(Color(0.72, 0.75, 0.68))
+	pickup.add_child(cap)
+	parent.add_child(pickup)
+	pickup.body_entered.connect(_on_battery_pickup.bind(pickup, charge_seconds))
+
+func _on_battery_pickup(body: Node3D, pickup: Area3D, charge_seconds: float) -> void:
+	if body != player or not is_instance_valid(pickup):
+		return
+	player.add_battery(charge_seconds)
+	pickup.queue_free()
+	show_message("PILHA COLETADA! Lanterna recarregada.")
+
 func build_interface() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -219,6 +276,9 @@ func build_interface() -> void:
 	status.position = Vector2(24, 20)
 	status.text = "Desafios concluídos: 0/3"
 	layer.add_child(status)
+	battery_label.position = Vector2(24, 48)
+	battery_label.add_theme_color_override("font_color", Color(0.78, 0.9, 0.65))
+	layer.add_child(battery_label)
 	message.set_anchors_preset(Control.PRESET_FULL_RECT)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.offset_top = 120
@@ -281,10 +341,35 @@ func _process(delta: float) -> void:
 		prompt.text = ""
 		return
 	time += delta
-	red_light.light_energy = 1.4 + sin(time * 11.0) * sin(time * 2.7) * 0.5
-	for i in range(corridor_lights.size()):
-		var lamp := corridor_lights[i]
-		lamp.light_energy = 0.92 + sin(time * (1.7 + i * 0.23) + i) * 0.08
+	var power_out := player != null and player.battery_depleted
+	if world_environment and world_environment.environment:
+		world_environment.environment.ambient_light_energy = 0.012 if power_out else 0.12
+	if power_out:
+		if power_flicker_time <= 0.0:
+			power_flicker_countdown -= delta
+			if power_flicker_countdown <= 0.0:
+				power_flicker_time = randf_range(0.22, 0.48)
+				power_flicker_countdown = randf_range(3.5, 6.0)
+				power_flicker_phase = 0.0
+		else:
+			power_flicker_time -= delta
+			power_flicker_phase += delta
+		var corridor_pulse := 1.15 if power_flicker_time > 0.0 and int(power_flicker_phase * 28.0) % 2 == 0 else 0.012
+		red_light.light_energy = corridor_pulse * 0.65
+		for lamp in corridor_lights:
+			lamp.light_energy = corridor_pulse
+	else:
+		red_light.light_energy = 1.4 + sin(time * 11.0) * sin(time * 2.7) * 0.5
+		for i in range(corridor_lights.size()):
+			var lamp := corridor_lights[i]
+			lamp.light_energy = 0.92 + sin(time * (1.7 + i * 0.23) + i) * 0.08
+	if player:
+		if player.battery_depleted:
+			battery_label.text = "Lanterna: SEM PILHA  ·  [F] sem carga"
+			battery_label.add_theme_color_override("font_color", Color(1.0, 0.32, 0.24))
+		else:
+			battery_label.text = "Lanterna: %02d:%02d" % [int(player.battery_remaining) / 60, int(player.battery_remaining) % 60]
+			battery_label.add_theme_color_override("font_color", Color(0.78, 0.9, 0.65))
 	update_ambience()
 	message_time -= delta
 	message.visible = message_time > 0.0
