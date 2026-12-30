@@ -149,8 +149,14 @@ void fragment() {
 	build_creature()
 	build_droplets()
 	build_ambience()
-	if player and not player.interact_requested.is_connected(_on_player_interact):
-		player.interact_requested.connect(_on_player_interact)
+	if player and player.has_signal("interact_requested"):
+		var interact_callback := Callable(self, "_on_player_interact")
+		if not player.is_connected("interact_requested", interact_callback):
+			player.connect("interact_requested", interact_callback)
+	if main_ref.has_method("status"):
+		pass
+	elif main_ref.get("status") is Label:
+		(main_ref.get("status") as Label).text = "Válvulas: 0/3 | Não desvie o olhar por muito tempo"
 
 func make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -314,8 +320,11 @@ func build_ambience() -> void:
 func _on_player_interact() -> void:
 	if player == null:
 		return
-	var origin := player.camera.global_position
-	var finish := origin + (-player.camera.global_transform.basis.z * 4.5)
+	var camera_node := player.get("camera") as Camera3D
+	if camera_node == null:
+		return
+	var origin := camera_node.global_position
+	var finish := origin + (-camera_node.global_transform.basis.z * 4.5)
 	var query := PhysicsRayQueryParameters3D.create(origin, finish)
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -332,6 +341,8 @@ func _on_player_interact() -> void:
 			valve_wheels[index].rotation.z += TAU * 1.5
 			valve_count += 1
 			main_ref.show_message("Válvula %d/3 ativada" % valve_count)
+			if main_ref.get("status") is Label:
+				(main_ref.get("status") as Label).text = "Válvulas: %d/3" % valve_count
 			if valve_count == 3:
 				main_ref.show_message("As três válvulas estão abertas. Atraia a criatura até a placa submersa!")
 				plate_light.light_energy = 1.8
@@ -352,9 +363,12 @@ func _process(delta: float) -> void:
 func update_creature(delta: float) -> void:
 	if creature == null or player == null:
 		return
-	var to_creature := creature.global_position - player.camera.global_position
+	var camera_node := player.get("camera") as Camera3D
+	if camera_node == null:
+		return
+	var to_creature := creature.global_position - camera_node.global_position
 	var distance := to_creature.length()
-	var look_direction := -player.camera.global_transform.basis.z
+	var look_direction := -camera_node.global_transform.basis.z
 	var looking := distance < 38.0 and look_direction.dot(to_creature.normalized()) > 0.94
 	if looking and not plate_activated and creature_stunned <= 0.0:
 		creature_active = true
@@ -380,6 +394,8 @@ func update_creature(delta: float) -> void:
 			main_ref.show_message("A placa disparou! CORRA PARA A SAÍDA!")
 			return_door.set("locked", false)
 			return_door.set("title", "SAÍDA LIBERADA")
+			if main_ref.get("status") is Label:
+				(main_ref.get("status") as Label).text = "Saída liberada! Fuja!"
 			emit_signal("completed")
 
 func reset_player(message_text: String) -> void:
