@@ -91,7 +91,7 @@ void fragment() {
 	build_platform(Vector3(0, PLATFORM_HEIGHT, -30.7), Vector3(6.4, 0.42, 8.0), metal, hazard_yellow)
 
 	# Plataforma final: área de atração da armadilha, conectada à última passarela.
-	build_platform(Vector3(0, PLATFORM_HEIGHT, -36.8), Vector3(5.8, 0.42, 5.0), metal, hazard_yellow)
+	build_platform(Vector3(0, PLATFORM_HEIGHT, -36.0), Vector3(5.8, 0.42, 6.0), metal, hazard_yellow)
 
 	# Vigas e suportes sob as passarelas.
 	for pos in [Vector3(0, -0.7, -1.0), Vector3(-3.0, -0.7, -8.6), Vector3(0, -0.7, -16.2), Vector3(3.0, -0.7, -23.8), Vector3(0, -0.7, -30.7)]:
@@ -131,7 +131,7 @@ void fragment() {
 	create_valve(Vector3(-1.8, 0.95, -29.2), 3)
 
 	# Armadilha final: plataforma metálica com poço central e sinalização vermelha.
-	pressure_plate_position = Vector3(0, 0.99, -36.8)
+	pressure_plate_position = Vector3(0, 0.99, -36.0)
 	trap_frame = MeshInstance3D.new()
 	var frame_box := BoxMesh.new()
 	frame_box.size = Vector3(3.8, 0.18, 3.8)
@@ -427,14 +427,17 @@ func update_creature(delta: float) -> void:
 			creature.look_at(Vector3(player.global_position.x, creature.global_position.y, player.global_position.z), Vector3.UP)
 	if creature_stunned > 0.0:
 		creature_stunned -= delta
-	var horizontal_distance := Vector2(creature.global_position.x - player.global_position.x, creature.global_position.z - player.global_position.z).length()
-	if horizontal_distance < 1.35 and caught_cooldown <= 0.0:
-		reset_player("ELA TE ALCANÇOU! Não deixe que se aproxime.")
-
+	# A armadilha tem prioridade sobre o contato: se a criatura alcançou o poço,
+	# ela é capturada antes de poder alcançar o jogador.
 	if valve_count == 3 and not plate_activated and not creature_captured:
 		var plate_distance := Vector2(creature.global_position.x - pressure_plate_position.x, creature.global_position.z - pressure_plate_position.z).length()
 		if plate_distance < 2.0:
 			trigger_creature_trap()
+			return
+
+	var horizontal_distance := Vector2(creature.global_position.x - player.global_position.x, creature.global_position.z - player.global_position.z).length()
+	if horizontal_distance < 1.35 and caught_cooldown <= 0.0:
+		reset_player("ELA TE ALCANÇOU! Não deixe que se aproxime.")
 
 func trigger_creature_trap() -> void:
 	plate_activated = true
