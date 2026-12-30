@@ -101,9 +101,9 @@ void fragment() {
 
 	build_ambience()
 
-	var back := main.build_door(Vector3(0, 0, -10.1), 0.0, false, self)
-	back.title = "Voltar ao corredor"
-	back.action = main.travel.bind(back, Vector3(0, 0.05, -6.0), -PI / 2.0)
+	var back: Node3D = main.build_door(Vector3(0, 0, -10.1), 0.0, false, self)
+	back.set("title", "Voltar ao corredor")
+	back.set("action", main.travel.bind(back, Vector3(0, 0.05, -6.0), -PI / 2.0))
 
 func make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
