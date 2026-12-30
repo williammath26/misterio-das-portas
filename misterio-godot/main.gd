@@ -221,4 +221,4 @@ func _process(delta: float) -> void:
 	message_time -= delta
 	message.visible = message_time > 0.0
 	var door: Node = player.looking_at_door()
-	prompt.text = door.prompt_text() if door else "WASD andar  ·  Shift correr  ·  F lanterna  ·  ESC pausar"
+	prompt.text = door.prompt_text() if door else "WASD andar  ·  Shift correr  ·  Espaço pular  ·  F lanterna  ·  ESC pausar"

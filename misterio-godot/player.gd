@@ -2,12 +2,15 @@ extends CharacterBody3D
 
 const WALK := 2.2
 const RUN := 3.8
+const JUMP_SPEED := 5.8
+const GRAVITY := 9.8
 const SENSITIVITY := 0.0022
 
 var camera := Camera3D.new()
 var flashlight := SpotLight3D.new()
 var ray := RayCast3D.new()
 var step_time := 0.0
+var jump_was_down := false
 
 func _ready() -> void:
 	var shape := CollisionShape3D.new()
@@ -61,7 +64,16 @@ func _physics_process(delta: float) -> void:
 	var speed := RUN if Input.is_physical_key_pressed(KEY_SHIFT) else WALK
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
-	velocity.y -= 9.8 * delta
+	# Pulo com detecção de pressionamento: segurar Espaço não faz o personagem pular sozinho.
+	var jump_down := Input.is_physical_key_pressed(KEY_SPACE)
+	if jump_down and not jump_was_down and is_on_floor():
+		velocity.y = JUMP_SPEED
+	jump_was_down = jump_down
+
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	else:
+		velocity.y = maxf(velocity.y, 0.0)
 	move_and_slide()
 
 	# balanço da cabeça ao andar
