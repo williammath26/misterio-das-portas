@@ -90,8 +90,17 @@ void fragment() {
 	build_platform(Vector3(3.0, PLATFORM_HEIGHT, -23.8), Vector3(5.4, 0.42, 7.0), metal, hazard_yellow)
 	build_platform(Vector3(0, PLATFORM_HEIGHT, -30.7), Vector3(6.4, 0.42, 8.0), metal, hazard_yellow)
 
-	# Plataforma final: área de atração da armadilha, conectada à última passarela.
-	build_platform(Vector3(0, PLATFORM_HEIGHT, -36.0), Vector3(5.8, 0.42, 6.0), metal, hazard_yellow)
+	# Plataforma final com abertura central: a criatura realmente cai no poço.
+	# Quatro segmentos deixam um vão de 3.4 x 3.4 m sob a placa da armadilha.
+	main_ref.box(self, Vector3(-2.45, PLATFORM_HEIGHT, -36.0), Vector3(0.9, 0.42, 6.0), metal)
+	main_ref.box(self, Vector3(2.45, PLATFORM_HEIGHT, -36.0), Vector3(0.9, 0.42, 6.0), metal)
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, -38.55), Vector3(4.0, 0.42, 0.9), metal)
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, -33.45), Vector3(4.0, 0.42, 0.9), metal)
+	# Faixas amarelas nas bordas do vão para destacar a abertura.
+	main_ref.box(self, Vector3(-1.78, PLATFORM_HEIGHT + 0.24, -36.0), Vector3(0.10, 0.06, 3.9), hazard_yellow, false)
+	main_ref.box(self, Vector3(1.78, PLATFORM_HEIGHT + 0.24, -36.0), Vector3(0.10, 0.06, 3.9), hazard_yellow, false)
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT + 0.24, -37.78), Vector3(3.65, 0.06, 0.10), hazard_yellow, false)
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT + 0.24, -34.22), Vector3(3.65, 0.06, 0.10), hazard_yellow, false)
 
 	# Vigas e suportes sob as passarelas.
 	for pos in [Vector3(0, -0.7, -1.0), Vector3(-3.0, -0.7, -8.6), Vector3(0, -0.7, -16.2), Vector3(3.0, -0.7, -23.8), Vector3(0, -0.7, -30.7)]:
@@ -452,21 +461,29 @@ func trigger_creature_trap() -> void:
 	activated_mat.emission = Color(1.0, 0.012, 0.002)
 	activated_mat.emission_energy_multiplier = 3.5
 	plate_mesh.material_override = activated_mat
-	main_ref.show_message("A ARMADILHA PRENDEU A CRIATURA! CORRA PARA A SAÍDA!")
+	main_ref.show_message("A ARMADILHA DISPAROU! A CRIATURA ESTÁ CAINDO!")
 	if main_ref.get("status") is Label:
-		(main_ref.get("status") as Label).text = "Criatura capturada! Fuja!"
-	var sink := create_tween()
-	sink.tween_property(creature, "position:y", -3.2, 1.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	sink.parallel().tween_property(creature, "scale", Vector3(0.18, 0.18, 0.18), 1.2)
-	sink.tween_callback(func():
+		(main_ref.get("status") as Label).text = "Armadilha ativada! Fuja para a saída!"
+
+	# Centraliza a criatura sobre o vão e alinha sua altura à placa antes da queda.
+	var trap_center := Vector3(pressure_plate_position.x, 0.38, pressure_plate_position.z)
+	var fall := create_tween()
+	fall.tween_property(creature, "global_position", trap_center + Vector3(0, 0.55, 0), 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# A placa desce junto, revelando o poço; a criatura despenca pelo vão.
+	fall.tween_property(plate_mesh, "position:y", pressure_plate_position.y - 2.9, 1.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall.parallel().tween_property(creature, "global_position", trap_center + Vector3(0, -3.8, 0), 1.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall.parallel().tween_property(creature, "scale", Vector3(0.72, 0.72, 0.72), 0.72).set_delay(0.35)
+	fall.tween_property(creature, "scale", Vector3(0.08, 0.08, 0.08), 0.42)
+	fall.tween_callback(func():
 		creature.visible = false
+		plate_mesh.visible = false
 	)
 	var unlock := create_tween()
-	unlock.tween_interval(1.4)
+	unlock.tween_interval(2.0)
 	unlock.tween_callback(func():
 		return_door.set("locked", false)
 		return_door.set("title", "SAÍDA LIBERADA")
-		main_ref.show_message("A saída está aberta! FUJA!")
+		main_ref.show_message("A criatura foi engolida pelo poço! A saída está aberta. FUJA!")
 		emit_signal("completed")
 	)
 
