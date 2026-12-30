@@ -431,7 +431,7 @@ func _process(delta: float) -> void:
 	if not player_inside:
 		return
 	update_ambience()
-	update_lights()
+	update_lights(delta)
 	update_droplets(delta)
 	update_creature(delta)
 	update_interaction_prompt()
@@ -542,9 +542,8 @@ func reset_player(message_text: String) -> void:
 	creature.global_position = to_global(creature_spawn)
 	main_ref.show_message(message_text)
 
-func update_lights() -> void:
+func update_lights(delta: float) -> void:
 	if player != null and bool(player.get("battery_depleted")):
-		var delta := get_process_delta_time()
 		if power_flicker_time <= 0.0:
 			power_flicker_countdown -= delta
 			if power_flicker_countdown <= 0.0:
