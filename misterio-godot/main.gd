@@ -55,7 +55,7 @@ func _ready() -> void:
 	water_room.build(self)
 	water_room.connect("completed", Callable(self, "on_water_completed"))
 
-	player.battery_empty.connect(func(): show_message("A LANTERNA APAGOU! Encontre pilhas para voltar a enxergar."))
+	player.connect("battery_empty", func(): show_message("A LANTERNA APAGOU! Encontre pilhas para voltar a enxergar."))
 	# Pilhas ficam em pontos de exploração das três áreas; são coletadas ao tocar nelas.
 	create_battery_pickup(world, Vector3(0.0, 0.35, -11.4), 60.0)
 	create_battery_pickup(glass_room, Vector3(-1.65, 0.28, 2.0), 60.0)
@@ -255,7 +255,7 @@ func create_battery_pickup(parent: Node3D, pos: Vector3, charge_seconds: float) 
 func _on_battery_pickup(body: Node3D, pickup: Area3D, charge_seconds: float) -> void:
 	if body != player or not is_instance_valid(pickup):
 		return
-	player.add_battery(charge_seconds)
+	player.call("add_battery", charge_seconds)
 	pickup.queue_free()
 	show_message("PILHA COLETADA! Lanterna recarregada.")
 
@@ -341,7 +341,7 @@ func _process(delta: float) -> void:
 		prompt.text = ""
 		return
 	time += delta
-	var power_out := player != null and player.battery_depleted
+	var power_out := player != null and bool(player.get("battery_depleted"))
 	if world_environment and world_environment.environment:
 		world_environment.environment.ambient_light_energy = 0.012 if power_out else 0.12
 	if power_out:
@@ -364,11 +364,11 @@ func _process(delta: float) -> void:
 			var lamp := corridor_lights[i]
 			lamp.light_energy = 0.92 + sin(time * (1.7 + i * 0.23) + i) * 0.08
 	if player:
-		if player.battery_depleted:
+		if bool(player.get("battery_depleted")):
 			battery_label.text = "Lanterna: SEM PILHA  ·  [F] sem carga"
 			battery_label.add_theme_color_override("font_color", Color(1.0, 0.32, 0.24))
 		else:
-			battery_label.text = "Lanterna: %02d:%02d" % [int(player.battery_remaining) / 60, int(player.battery_remaining) % 60]
+			battery_label.text = "Lanterna: %02d:%02d" % [int(float(player.get("battery_remaining"))) / 60, int(float(player.get("battery_remaining"))) % 60]
 			battery_label.add_theme_color_override("font_color", Color(0.78, 0.9, 0.65))
 	update_ambience()
 	message_time -= delta
