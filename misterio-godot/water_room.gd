@@ -543,7 +543,7 @@ func reset_player(message_text: String) -> void:
 	main_ref.show_message(message_text)
 
 func update_lights() -> void:
-	if player != null and player.battery_depleted:
+	if player != null and bool(player.get("battery_depleted")):
 		var delta := get_process_delta_time()
 		if power_flicker_time <= 0.0:
 			power_flicker_countdown -= delta
