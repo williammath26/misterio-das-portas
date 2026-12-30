@@ -461,7 +461,7 @@ func update_interaction_prompt() -> void:
 			prompt_label.text = "[E] Girar válvula"
 			return
 	if valve_count < 3:
-		prompt_label.text = "Encontre e abra as 3 válvulas  ·  Não deixe a criatura se aproximar"
+		prompt_label.text = "Encontre as 3 válvulas  ·  G: sinalizador (2 cargas)  ·  Não deixe a criatura se aproximar"
 	elif not plate_activated:
 		prompt_label.text = "Olhe para a criatura e atraia-a até a placa vermelha"
 	else:
@@ -469,6 +469,9 @@ func update_interaction_prompt() -> void:
 
 func _on_player_flare() -> void:
 	if player == null or creature == null:
+		return
+	var local_player := to_local(player.global_position)
+	if absf(local_player.x) >= 14.0 or local_player.z <= -43.5 or local_player.z >= 6.0:
 		return
 	var charges := int(player.get_meta("flare_charges", 2))
 	if charges <= 0:
