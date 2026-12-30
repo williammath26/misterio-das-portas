@@ -441,7 +441,7 @@ func update_creature(delta: float) -> void:
 	if camera_node == null:
 		return
 	var local_player := to_local(player.global_position)
-	var player_on_platform := local_player.y > -1.2
+	var player_on_platform := player.is_on_floor() and local_player.y > -1.2
 	var player_in_water := not player_on_platform
 	var to_player := player.global_position - creature.global_position
 	var horizontal := Vector3(to_player.x, 0.0, to_player.z)
@@ -458,7 +458,7 @@ func update_creature(delta: float) -> void:
 			# Ao subir numa ilha, a criatura recua para a água e se afasta.
 			creature_active = false
 			var away := Vector3(creature.global_position.x - player.global_position.x, 0.0, creature.global_position.z - player.global_position.z)
-			if away.length() > 0.1:
+			if away.length() > 0.1 and away.length() < 9.0:
 				creature.global_position += away.normalized() * (CREATURE_SPEED * 0.85) * delta
 			creature.global_position.y = lerpf(creature.global_position.y, WATER_LEVEL - 0.5, minf(delta * 1.2, 1.0))
 	if creature_stunned > 0.0:
