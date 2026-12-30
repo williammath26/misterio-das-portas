@@ -15,6 +15,7 @@ var creature: Node3D
 var creature_spawn := Vector3(0, -0.95, -61.0)
 var pressure_plate_position := Vector3(0, 0.99, -1.5)
 var room_lights: Array[OmniLight3D] = []
+var wall_emergency_lights: Array[OmniLight3D] = []
 var power_flicker_countdown := 3.0
 var power_flicker_time := 0.0
 var power_flicker_phase := 0.0
@@ -145,6 +146,7 @@ void fragment() {
 			warning.light_energy = 0.75
 			warning.omni_range = 5.5
 			add_child(warning)
+			wall_emergency_lights.append(warning)
 
 	# Válvulas posicionadas em ilhas distantes, incentivando explorar a câmara.
 	create_valve(Vector3(-5.0, ISLAND_HEIGHT, -13.0), 1)
@@ -555,7 +557,11 @@ func update_lights() -> void:
 		var pulse_energy := 1.8 if power_flicker_time > 0.0 and int(power_flicker_phase * 30.0) % 2 == 0 else 0.008
 		for light in room_lights:
 			light.light_energy = pulse_energy
+		for warning in wall_emergency_lights:
+			warning.light_energy = pulse_energy * 0.55
 		return
+	for warning in wall_emergency_lights:
+		warning.light_energy = 0.75
 	for i in range(room_lights.size()):
 		var pulse := 0.18 if int(time * 34.0 + i * 5.0) % 29 == 0 else 1.0
 		room_lights[i].light_energy = (1.35 + sin(time * 1.15 + i * 1.7) * 0.16) * pulse
