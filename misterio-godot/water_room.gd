@@ -1,109 +1,156 @@
 extends Node3D
 
-const START := Vector3(0, 0.05, 2.0)
+signal completed
 
+const START := Vector3(0, 0.82, 2.2)
+const WATER_LEVEL := 0.08
+const PLATFORM_HEIGHT := 0.72
+const CREATURE_SPEED := 1.35
+
+var player: CharacterBody3D
+var main_ref: Node
+var return_door: Node3D
+var creature: Node3D
+var creature_spawn := Vector3(0, -0.38, -41.0)
+var pressure_plate_position := Vector3(0, -0.12, -34.5)
 var room_lights: Array[OmniLight3D] = []
-var flicker_timer := 0.0
-var flicker_duration := 0.0
-var ambience_player: AudioStreamPlayer
-var ambience_playback: AudioStreamGeneratorPlayback
-var audio_phase := 0.0
+var valve_wheels: Array[MeshInstance3D] = []
+var valve_count := 0
+var plate_activated := false
+var creature_stunned := 0.0
+var creature_active := false
+var caught_cooldown := 0.0
 var time := 0.0
+var audio_phase := 0.0
+var ambience_playback: AudioStreamGeneratorPlayback
 var droplets: Array[MeshInstance3D] = []
 var droplet_origins: Array[Vector3] = []
 var droplet_speeds: Array[float] = []
+var water_material: ShaderMaterial
+var plate_light: OmniLight3D
+var plate_mesh: MeshInstance3D
 
 func build(main: Node) -> void:
-	var floor_mat: Material = main.material("piso", 0.65)
-	var wall_mat: Material = main.material("papel", 0.55)
-	var dark_metal := make_material(Color(0.055, 0.075, 0.085), 0.78, 0.62)
-	var concrete := make_material(Color(0.12, 0.15, 0.17), 0.92, 0.0)
+	main_ref = main
+	var metal := make_material(Color(0.075, 0.095, 0.105), 0.42, 0.72)
+	var dark_metal := make_material(Color(0.025, 0.035, 0.04), 0.68, 0.55)
+	var concrete := make_material(Color(0.105, 0.125, 0.14), 0.92, 0.0)
+	var hazard_yellow := make_material(Color(0.78, 0.39, 0.055), 0.62, 0.25)
+	var rubber := make_material(Color(0.025, 0.03, 0.032), 0.9, 0.0)
 
-	# Câmara retangular: o vão de entrada permanece aberto para a porta.
-	main.box(self, Vector3(0, -0.12, -4.4), Vector3(4.2, 0.24, 14.4), floor_mat)
-	main.box(self, Vector3(0, 3.05, -4.4), Vector3(4.2, 0.2, 14.4), concrete)
-	for side in [-1.0, 1.0]:
-		main.box(self, Vector3(side * 2.05, 1.5, -4.4), Vector3(0.2, 3.0, 14.4), wall_mat)
-		# Tubulações laterais antigas.
-		make_pipe(Vector3(side * 1.82, 2.55, -4.4), Vector3(0.09, 0.09, 13.2), dark_metal)
-		make_pipe(Vector3(side * 1.82, 0.48, -7.0), Vector3(0.07, 0.07, 7.8), dark_metal)
-	# Parede do fundo e moldura superior da entrada.
-	main.box(self, Vector3(0, 1.5, -11.6), Vector3(4.2, 3.0, 0.2), wall_mat)
-	main.box(self, Vector3(-1.55, 1.5, 2.8), Vector3(1.1, 3.0, 0.2), wall_mat)
-	main.box(self, Vector3(1.55, 1.5, 2.8), Vector3(1.1, 3.0, 0.2), wall_mat)
-	main.box(self, Vector3(0, 2.78, 2.8), Vector3(2.0, 0.44, 0.2), wall_mat)
+	# Grande câmara subterrânea: 28 m de largura por quase 50 m de comprimento.
+	main.box(self, Vector3(0, -2.45, -18.5), Vector3(28.0, 0.35, 49.0), concrete)
+	main.box(self, Vector3(0, 4.9, -18.5), Vector3(28.0, 0.35, 49.0), concrete)
+	main.box(self, Vector3(-14.0, 1.2, -18.5), Vector3(0.35, 7.0, 49.0), concrete)
+	main.box(self, Vector3(14.0, 1.2, -18.5), Vector3(0.35, 7.0, 49.0), concrete)
+	main.box(self, Vector3(0, 1.2, -43.0), Vector3(28.0, 7.0, 0.35), concrete)
 
-	# Água rasa, translúcida e animada, com ondulações suaves.
-	var water_mesh := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(3.95, 13.9)
-	water_mesh.mesh = plane
-	water_mesh.position = Vector3(0, 0.035, -4.4)
-	var water_shader := Shader.new()
-	water_shader.code = """
+	# Água profunda cobrindo o piso inferior.
+	var water := MeshInstance3D.new()
+	var water_plane := PlaneMesh.new()
+	water_plane.size = Vector2(27.2, 48.0)
+	water.mesh = water_plane
+	water.position = Vector3(0, WATER_LEVEL, -18.5)
+	var shader := Shader.new()
+	shader.code = """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled;
 void fragment() {
 	vec2 uv = UV;
-	float wave_a = sin(uv.x * 34.0 + TIME * 1.2) * 0.025;
-	float wave_b = sin(uv.y * 27.0 - TIME * 0.85) * 0.025;
-	float ripple = sin((uv.x + uv.y) * 72.0 - TIME * 2.0) * 0.018;
-	float sheen = 0.5 + wave_a + wave_b + ripple;
-	ALBEDO = mix(vec3(0.018, 0.055, 0.067), vec3(0.075, 0.14, 0.16), sheen);
-	METALLIC = 0.28;
-	ROUGHNESS = 0.19;
+	float a = sin(uv.x * 41.0 + TIME * 0.72) * 0.035;
+	float b = sin(uv.y * 33.0 - TIME * 0.51) * 0.035;
+	float c = sin((uv.x * 1.7 + uv.y) * 91.0 + TIME * 1.1) * 0.018;
+	float glint = clamp(0.48 + a + b + c, 0.0, 1.0);
+	ALBEDO = mix(vec3(0.006, 0.025, 0.032), vec3(0.10, 0.19, 0.21), glint);
+	METALLIC = 0.42;
+	ROUGHNESS = 0.13;
 	ALPHA = 0.78;
-	EMISSION = vec3(0.008, 0.025, 0.03);
+	EMISSION = vec3(0.003, 0.012, 0.016);
 }
 """
-	var water_material := ShaderMaterial.new()
-	water_material.shader = water_shader
-	water_mesh.material_override = water_material
-	add_child(water_mesh)
+	water_material = ShaderMaterial.new()
+	water_material.shader = shader
+	water.material_override = water_material
+	add_child(water)
 
-	# Faixas de luz fria refletidas na água.
-	for z in [-1.2, -5.2, -9.2]:
+	# Tanques industriais e tubulações nas laterais.
+	for side in [-1.0, 1.0]:
+		for z in [-7.0, -19.0, -31.0]:
+			make_cylinder(Vector3(side * 10.8, 0.55, z), 2.0, 5.8, concrete)
+			make_pipe(Vector3(side * 12.6, 2.9, z - 2.0), Vector3(0.24, 0.24, 9.0), metal)
+			make_pipe(Vector3(side * 8.9, 3.8, z + 1.0), Vector3(0.18, 0.18, 7.0), metal)
+		make_pipe(Vector3(side * 13.1, 1.6, -18.5), Vector3(0.3, 0.3, 43.0), dark_metal)
+
+	# Passarelas em zigue-zague. Os vãos exigem pequenos saltos.
+	build_platform(Vector3(0, PLATFORM_HEIGHT, -1.0), Vector3(6.4, 0.42, 8.0), metal, hazard_yellow)
+	build_platform(Vector3(-3.0, PLATFORM_HEIGHT, -8.6), Vector3(5.4, 0.42, 7.0), metal, hazard_yellow)
+	build_platform(Vector3(0, PLATFORM_HEIGHT, -16.2), Vector3(5.2, 0.42, 7.0), metal, hazard_yellow)
+	build_platform(Vector3(3.0, PLATFORM_HEIGHT, -23.8), Vector3(5.4, 0.42, 7.0), metal, hazard_yellow)
+	build_platform(Vector3(0, PLATFORM_HEIGHT, -30.7), Vector3(6.4, 0.42, 8.0), metal, hazard_yellow)
+
+	# Vigas e suportes sob as passarelas.
+	for pos in [Vector3(0, -0.7, -1.0), Vector3(-3.0, -0.7, -8.6), Vector3(0, -0.7, -16.2), Vector3(3.0, -0.7, -23.8), Vector3(0, -0.7, -30.7)]:
+		main.box(self, pos, Vector3(0.32, 2.5, 0.32), dark_metal)
+		main.box(self, pos + Vector3(0, -1.0, 0), Vector3(1.4, 0.18, 1.4), metal)
+
+	# Estruturas superiores, cabos e luminárias industriais.
+	for z in [-3.0, -11.0, -19.0, -27.0, -35.0]:
+		main.box(self, Vector3(0, 4.25, z), Vector3(27.0, 0.22, 0.28), dark_metal, false)
 		var lamp := OmniLight3D.new()
-		lamp.position = Vector3(0, 2.72, z)
-		lamp.light_color = Color(0.55, 0.72, 0.82)
-		lamp.light_energy = 1.15
-		lamp.omni_range = 5.8
+		lamp.position = Vector3(0, 3.95, z)
+		lamp.light_color = Color(0.48, 0.68, 0.76)
+		lamp.light_energy = 1.6
+		lamp.omni_range = 10.0
 		lamp.shadow_enabled = true
 		add_child(lamp)
 		room_lights.append(lamp)
-		var fixture := make_material(Color(0.55, 0.68, 0.75), 0.4, 0.0)
+		var fixture := make_material(Color(0.55, 0.72, 0.78), 0.35, 0.0)
 		fixture.emission_enabled = true
-		fixture.emission = Color(0.35, 0.55, 0.68)
-		fixture.emission_energy_multiplier = 1.6
-		main.box(self, Vector3(0, 2.88, z), Vector3(0.72, 0.08, 0.22), fixture, false)
+		fixture.emission = Color(0.28, 0.52, 0.62)
+		fixture.emission_energy_multiplier = 2.0
+		main.box(self, Vector3(0, 4.12, z), Vector3(1.25, 0.09, 0.28), fixture, false)
 
-	# Uma luz de emergência fraca no fundo cria profundidade.
-	var emergency := OmniLight3D.new()
-	emergency.position = Vector3(0, 1.8, -10.9)
-	emergency.light_color = Color(0.25, 0.48, 0.52)
-	emergency.light_energy = 0.65
-	emergency.omni_range = 4.2
-	add_child(emergency)
+	# Luzes vermelhas de emergência nas paredes.
+	for side in [-1.0, 1.0]:
+		for z in [-5.0, -17.0, -29.0, -40.0]:
+			var warning := OmniLight3D.new()
+			warning.position = Vector3(side * 13.35, 2.1, z)
+			warning.light_color = Color(0.9, 0.035, 0.018)
+			warning.light_energy = 0.75
+			warning.omni_range = 5.5
+			add_child(warning)
 
-	# Goteiras visíveis sob as tubulações.
-	for origin in [Vector3(-1.3, 2.25, -2.0), Vector3(1.25, 2.2, -6.3), Vector3(-0.8, 2.15, -9.0)]:
-		var drop := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.025
-		sphere.height = 0.07
-		drop.mesh = sphere
-		drop.material_override = make_material(Color(0.28, 0.55, 0.65), 0.08, 0.15)
-		add_child(drop)
-		droplets.append(drop)
-		droplet_origins.append(origin)
-		droplet_speeds.append(randf_range(0.65, 1.05))
-		drop.position = origin
+	# Três válvulas distribuídas ao longo do percurso.
+	create_valve(Vector3(-4.5, 0.95, -9.4), 1)
+	create_valve(Vector3(4.5, 0.95, -20.8), 2)
+	create_valve(Vector3(-1.8, 0.95, -29.2), 3)
 
+	# Placa de pressão submersa: só fica ativa depois das três válvulas.
+	plate_mesh = MeshInstance3D.new()
+	var plate_box := BoxMesh.new()
+	plate_box.size = Vector3(2.4, 0.16, 2.4)
+	plate_mesh.mesh = plate_box
+	plate_mesh.position = pressure_plate_position
+	plate_mesh.material_override = make_material(Color(0.28, 0.035, 0.025), 0.55, 0.4)
+	add_child(plate_mesh)
+	plate_light = OmniLight3D.new()
+	plate_light.position = pressure_plate_position + Vector3(0, 0.8, 0)
+	plate_light.light_color = Color(1.0, 0.04, 0.015)
+	plate_light.light_energy = 0.0
+	plate_light.omni_range = 5.0
+	add_child(plate_light)
+
+	# Porta de retorno: permanece trancada até o enigma ser resolvido.
+	return_door = main.build_door(Vector3(0, 0, 5.15), PI, false, self)
+	return_door.set("title", "Saída para o corredor")
+	return_door.set("locked", true)
+	return_door.set("action", main.travel.bind(return_door, Vector3(0, 0.05, -6.0), -PI / 2.0))
+
+	build_creature()
+	build_droplets()
 	build_ambience()
-
-	var back: Node3D = main.build_door(Vector3(0, 0, -10.1), 0.0, false, self)
-	back.set("title", "Voltar ao corredor")
-	back.set("action", main.travel.bind(back, Vector3(0, 0.05, -6.0), -PI / 2.0))
+	if player and not player.interact_requested.is_connected(_on_player_interact):
+		player.interact_requested.connect(_on_player_interact)
 
 func make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -124,16 +171,236 @@ func make_pipe(pos: Vector3, size: Vector3, mat: Material) -> void:
 	mesh.rotation.x = PI / 2.0
 	add_child(mesh)
 
+func make_cylinder(pos: Vector3, radius: float, height: float, mat: Material) -> void:
+	var mesh := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = radius
+	cylinder.bottom_radius = radius
+	cylinder.height = height
+	mesh.mesh = cylinder
+	mesh.material_override = mat
+	mesh.position = pos
+	add_child(mesh)
+
+func build_platform(pos: Vector3, size: Vector3, metal: Material, hazard: Material) -> void:
+	main_ref.box(self, pos, size, metal)
+	for side in [-1.0, 1.0]:
+		var rail_pos := pos + Vector3(side * (size.x * 0.5 - 0.08), 0.62, 0)
+		main_ref.box(self, rail_pos, Vector3(0.12, 0.82, size.z - 0.4), metal, false)
+		main_ref.box(self, rail_pos + Vector3(0, -0.34, 0), Vector3(0.16, 0.12, size.z - 0.4), hazard, false)
+	for z_offset in [-size.z * 0.5 + 0.25, size.z * 0.5 - 0.25]:
+		main_ref.box(self, pos + Vector3(0, 0.25, z_offset), Vector3(size.x - 0.2, 0.12, 0.12), hazard, false)
+
+func create_valve(pos: Vector3, index: int) -> void:
+	var frame_mat := make_material(Color(0.16, 0.18, 0.18), 0.55, 0.72)
+	var wheel_mat := make_material(Color(0.62, 0.19, 0.055), 0.42, 0.62)
+	main_ref.box(self, pos + Vector3(0, 0.35, 0), Vector3(0.85, 0.7, 0.55), frame_mat)
+	var axle := MeshInstance3D.new()
+	var axle_mesh := CylinderMesh.new()
+	axle_mesh.top_radius = 0.09
+	axle_mesh.bottom_radius = 0.09
+	axle_mesh.height = 0.5
+	axle.mesh = axle_mesh
+	axle.position = pos + Vector3(0, 0.95, -0.32)
+	axle.rotation.x = PI / 2.0
+	axle.material_override = frame_mat
+	add_child(axle)
+	var wheel := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.25
+	torus.outer_radius = 0.34
+	wheel.mesh = torus
+	wheel.position = pos + Vector3(0, 1.12, -0.58)
+	wheel.material_override = wheel_mat
+	add_child(wheel)
+	for spoke in range(4):
+		var bar := MeshInstance3D.new()
+		var bar_mesh := BoxMesh.new()
+		bar_mesh.size = Vector3(0.52, 0.055, 0.055)
+		bar.mesh = bar_mesh
+		bar.position = wheel.position
+		bar.rotation.z = float(spoke) * PI / 4.0
+		bar.material_override = wheel_mat
+		add_child(bar)
+	# Colisor dedicado para a interação por raycast.
+	var target := StaticBody3D.new()
+	target.position = wheel.position
+	var collision := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.62
+	collision.shape = sphere
+	target.add_child(collision)
+	target.set_meta("water_action", "valve_%d" % index)
+	add_child(target)
+	valve_wheels.append(wheel)
+
+func build_creature() -> void:
+	creature = Node3D.new()
+	creature.position = creature_spawn
+	add_child(creature)
+	var skin := make_material(Color(0.018, 0.027, 0.03), 0.24, 0.22)
+	var wet_skin := make_material(Color(0.055, 0.075, 0.078), 0.18, 0.32)
+	var eye_mat := make_material(Color(0.22, 0.72, 0.68), 0.18, 0.05)
+	eye_mat.emission_enabled = true
+	eye_mat.emission = Color(0.12, 0.65, 0.58)
+	eye_mat.emission_energy_multiplier = 1.4
+	add_creature_capsule(Vector3(0, 0.62, 0), 0.42, 1.35, skin)
+	add_creature_sphere(Vector3(0, 1.48, -0.04), Vector3(0.28, 0.42, 0.25), wet_skin)
+	add_creature_capsule(Vector3(-0.43, 0.55, 0), 0.105, 1.5, skin, Vector3(0, 0, -0.13))
+	add_creature_capsule(Vector3(0.43, 0.55, 0), 0.105, 1.5, skin, Vector3(0, 0, 0.13))
+	add_creature_capsule(Vector3(-0.17, -0.12, 0), 0.13, 0.95, skin, Vector3(0, 0, -0.08))
+	add_creature_capsule(Vector3(0.17, -0.12, 0), 0.13, 0.95, skin, Vector3(0, 0, 0.08))
+	add_creature_sphere(Vector3(-0.105, 1.52, -0.255), Vector3(0.045, 0.055, 0.035), eye_mat)
+	add_creature_sphere(Vector3(0.105, 1.52, -0.255), Vector3(0.045, 0.055, 0.035), eye_mat)
+	# Anéis de ondulação acompanham a criatura sob a superfície.
+	for radius in [0.55, 0.9, 1.25]:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = radius
+		torus.outer_radius = radius + 0.035
+		ring.mesh = torus
+		ring.rotation.x = PI / 2.0
+		ring.position.y = 0.42
+		ring.material_override = make_material(Color(0.12, 0.25, 0.27), 0.2, 0.25)
+		creature.add_child(ring)
+
+func add_creature_capsule(pos: Vector3, radius: float, height: float, mat: Material, tilt := Vector3.ZERO) -> void:
+	var part := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	part.mesh = mesh
+	part.position = pos
+	part.rotation = tilt
+	part.material_override = mat
+	creature.add_child(part)
+
+func add_creature_sphere(pos: Vector3, scale: Vector3, mat: Material) -> void:
+	var part := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	part.mesh = mesh
+	part.position = pos
+	part.scale = scale * 2.0
+	part.material_override = mat
+	creature.add_child(part)
+
+func build_droplets() -> void:
+	for origin in [Vector3(-8.0, 3.4, -6.0), Vector3(9.0, 3.2, -18.0), Vector3(-7.0, 3.3, -30.0), Vector3(5.0, 3.5, -38.0)]:
+		var drop := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.035
+		sphere.height = 0.09
+		drop.mesh = sphere
+		drop.material_override = make_material(Color(0.22, 0.48, 0.58), 0.08, 0.15)
+		add_child(drop)
+		droplets.append(drop)
+		droplet_origins.append(origin)
+		droplet_speeds.append(randf_range(0.7, 1.15))
+		drop.position = origin
+
 func build_ambience() -> void:
 	var stream := AudioStreamGenerator.new()
 	stream.mix_rate = 22050
 	stream.buffer_length = 0.5
-	ambience_player = AudioStreamPlayer.new()
-	ambience_player.stream = stream
-	ambience_player.volume_db = -19.0
-	add_child(ambience_player)
-	ambience_player.play()
-	ambience_playback = ambience_player.get_stream_playback() as AudioStreamGeneratorPlayback
+	var audio := AudioStreamPlayer.new()
+	audio.stream = stream
+	audio.volume_db = -18.0
+	add_child(audio)
+	audio.play()
+	ambience_playback = audio.get_stream_playback() as AudioStreamGeneratorPlayback
+
+func _on_player_interact() -> void:
+	if player == null:
+		return
+	var origin := player.camera.global_position
+	var finish := origin + (-player.camera.global_transform.basis.z * 4.5)
+	var query := PhysicsRayQueryParameters3D.create(origin, finish)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var target: Object = hit.get("collider")
+	if not target is Node or not target.has_meta("water_action"):
+		return
+	var action_name := String(target.get_meta("water_action"))
+	if action_name.begins_with("valve_"):
+		var index := int(action_name.trim_prefix("valve_")) - 1
+		if index >= 0 and index < valve_wheels.size() and not valve_wheels[index].get_meta("activated", false):
+			valve_wheels[index].set_meta("activated", true)
+			valve_wheels[index].rotation.z += TAU * 1.5
+			valve_count += 1
+			main_ref.show_message("Válvula %d/3 ativada" % valve_count)
+			if valve_count == 3:
+				main_ref.show_message("As três válvulas estão abertas. Atraia a criatura até a placa submersa!")
+				plate_light.light_energy = 1.8
+
+func _process(delta: float) -> void:
+	time += delta
+	update_ambience()
+	update_lights()
+	update_droplets(delta)
+	update_creature(delta)
+	if caught_cooldown > 0.0:
+		caught_cooldown -= delta
+	if player and player.global_position.y < -0.8 and caught_cooldown <= 0.0:
+		reset_player("Você caiu na água. Volte para a passarela!")
+	if player and return_door and not return_door.get("locked") and not plate_activated:
+		return_door.set("locked", true)
+
+func update_creature(delta: float) -> void:
+	if creature == null or player == null:
+		return
+	var to_creature := creature.global_position - player.camera.global_position
+	var distance := to_creature.length()
+	var look_direction := -player.camera.global_transform.basis.z
+	var looking := distance < 38.0 and look_direction.dot(to_creature.normalized()) > 0.94
+	if looking and not plate_activated and creature_stunned <= 0.0:
+		creature_active = true
+		var target := Vector3(player.global_position.x, creature.global_position.y, player.global_position.z)
+		var movement := target - creature.global_position
+		movement.y = 0.0
+		if movement.length() > 0.1:
+			creature.global_position += movement.normalized() * CREATURE_SPEED * delta
+			creature.look_at(Vector3(player.global_position.x, creature.global_position.y, player.global_position.z), Vector3.UP)
+	if creature_stunned > 0.0:
+		creature_stunned -= delta
+	var horizontal_distance := Vector2(creature.global_position.x - player.global_position.x, creature.global_position.z - player.global_position.z).length()
+	if horizontal_distance < 1.35 and not plate_activated and caught_cooldown <= 0.0:
+		reset_player("ELA TE ALCANÇOU! Não deixe que se aproxime.")
+
+	if valve_count == 3 and not plate_activated:
+		var plate_distance := Vector2(creature.global_position.x - pressure_plate_position.x, creature.global_position.z - pressure_plate_position.z).length()
+		if plate_distance < 1.65:
+			plate_activated = true
+			creature_stunned = 12.0
+			plate_light.light_energy = 4.0
+			plate_mesh.material_override = make_material(Color(0.8, 0.12, 0.025), 0.35, 0.55)
+			main_ref.show_message("A placa disparou! CORRA PARA A SAÍDA!")
+			return_door.set("locked", false)
+			return_door.set("title", "SAÍDA LIBERADA")
+			emit_signal("completed")
+
+func reset_player(message_text: String) -> void:
+	caught_cooldown = 2.5
+	player.velocity = Vector3.ZERO
+	player.global_position = global_position + START
+	creature.global_position = to_global(creature_spawn)
+	main_ref.show_message(message_text)
+
+func update_lights() -> void:
+	for i in range(room_lights.size()):
+		var pulse := 0.18 if int(time * 34.0 + i * 5.0) % 29 == 0 else 1.0
+		room_lights[i].light_energy = (1.35 + sin(time * 1.15 + i * 1.7) * 0.16) * pulse
+
+func update_droplets(delta: float) -> void:
+	for i in range(droplets.size()):
+		var origin := droplet_origins[i]
+		var y := origin.y - fmod(time * droplet_speeds[i], 3.3)
+		if y < WATER_LEVEL:
+			y = origin.y
+		droplets[i].position = Vector3(origin.x, y, origin.z)
 
 func update_ambience() -> void:
 	if ambience_playback == null:
@@ -141,35 +408,9 @@ func update_ambience() -> void:
 	var frames := ambience_playback.get_frames_available()
 	for i in range(frames):
 		var t := audio_phase / 22050.0
-		var low := sin(TAU * 38.0 * t) * 0.018
-		var pipe := sin(TAU * 73.0 * t + sin(t * 0.7)) * 0.008
-		var water_noise := sin(TAU * 311.0 * t) * sin(TAU * 0.31 * t) * 0.004
-		var sample := low + pipe + water_noise
+		var hum := sin(TAU * 39.0 * t) * 0.014
+		var pipe := sin(TAU * 67.0 * t + sin(t * 0.4)) * 0.007
+		var pulse := sin(TAU * 0.23 * t) * 0.003
+		var sample := hum + pipe + pulse
 		ambience_playback.push_frame(Vector2(sample, sample))
 		audio_phase += 1.0
-
-func _process(delta: float) -> void:
-	time += delta
-	update_ambience()
-
-	if flicker_duration <= 0.0:
-		flicker_timer -= delta
-		if flicker_timer <= 0.0:
-			flicker_duration = randf_range(0.12, 0.28)
-			flicker_timer = randf_range(6.0, 10.0)
-	if flicker_duration > 0.0:
-		flicker_duration -= delta
-		var pulse := 0.18 if int(time * 38.0) % 2 == 0 else 1.0
-		for light in room_lights:
-			light.light_energy = 1.15 * pulse
-	else:
-		for i in range(room_lights.size()):
-			room_lights[i].light_energy = 1.08 + sin(time * 1.1 + i * 1.8) * 0.07
-
-	for i in range(droplets.size()):
-		var origin := droplet_origins[i]
-		var drop := droplets[i]
-		var y := origin.y - fmod(time * droplet_speeds[i], 2.0)
-		if y < 0.12:
-			y = origin.y
-		drop.position = Vector3(origin.x, y, origin.z)
