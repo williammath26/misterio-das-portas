@@ -50,7 +50,7 @@ func _ready() -> void:
 	water_room.build(self)
 	water_room.connect("completed", Callable(self, "on_water_completed"))
 
-	var back := build_door(Vector3(0, 0, -28.0), 0.0, false, glass_room)
+	var back := build_door(Vector3(0, 0, -26.8), 0.0, false, glass_room)
 	back.title = "Voltar ao corredor"
 	back.action = travel.bind(back, Vector3(0, 0.05, -3.5), -PI / 2)
 
