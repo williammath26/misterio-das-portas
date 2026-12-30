@@ -179,6 +179,23 @@ func _process(delta: float) -> void:
 			light.light_energy = 0.9
 		return
 
+	if player.battery_depleted:
+		if flicker_time <= 0.0:
+			flicker_countdown -= delta
+			if flicker_countdown <= 0.0:
+				trigger_flicker(randf_range(0.28, 0.55))
+				flicker_countdown = randf_range(3.5, 6.0)
+		if flicker_time > 0.0:
+			flicker_time -= delta
+			flicker_phase += delta
+			var emergency_pulse := 1.25 if int(flicker_phase * 30.0) % 2 == 0 else 0.035
+			for light in room_lights:
+				light.light_energy = emergency_pulse
+		else:
+			for light in room_lights:
+				light.light_energy = 0.008
+		return
+
 	if flicker_time <= 0.0:
 		flicker_countdown -= delta
 		if flicker_countdown <= 0.0:
