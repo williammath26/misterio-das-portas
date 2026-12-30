@@ -92,6 +92,9 @@ void fragment() {
 	main_ref.box(self, Vector3(1.775, PLATFORM_HEIGHT, trap_z), Vector3(0.9, 0.42, 8.0), metal)
 	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z - 1.775), Vector3(4.45, 0.42, 0.9), metal)
 	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z + 1.775), Vector3(4.45, 0.42, 0.9), metal)
+	# Pisos de aproximação nos dois lados da armadilha mantêm o caminho contínuo.
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z + 3.0), Vector3(6.4, 0.42, 2.9), metal)
+	main_ref.box(self, Vector3(0, PLATFORM_HEIGHT, trap_z - 3.0), Vector3(6.4, 0.42, 2.9), metal)
 	for side in [-1.0, 1.0]:
 		main_ref.box(self, Vector3(side * 1.325, PLATFORM_HEIGHT + 0.24, trap_z), Vector3(0.10, 0.06, 2.85), hazard_yellow, false)
 		main_ref.box(self, Vector3(0, PLATFORM_HEIGHT + 0.24, trap_z + side * 1.325), Vector3(2.85, 0.06, 0.10), hazard_yellow, false)
