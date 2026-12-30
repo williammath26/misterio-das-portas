@@ -54,7 +54,7 @@ func build(main: Node) -> void:
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled;
+render_mode blend_mix, depth_draw_never, cull_disabled;
 void fragment() {
 	vec2 uv = UV;
 	float a = sin(uv.x * 41.0 + TIME * 0.72) * 0.035;
@@ -64,7 +64,7 @@ void fragment() {
 	ALBEDO = mix(vec3(0.006, 0.025, 0.032), vec3(0.10, 0.19, 0.21), glint);
 	METALLIC = 0.42;
 	ROUGHNESS = 0.13;
-	ALPHA = 0.78;
+	ALPHA = 0.56;
 	EMISSION = vec3(0.003, 0.012, 0.016);
 }
 """
@@ -153,6 +153,10 @@ void fragment() {
 		var interact_callback := Callable(self, "_on_player_interact")
 		if not player.is_connected("interact_requested", interact_callback):
 			player.connect("interact_requested", interact_callback)
+	if player and player.has_signal("flare_requested"):
+		var flare_callback := Callable(self, "_on_player_flare")
+		if not player.is_connected("flare_requested", flare_callback):
+			player.connect("flare_requested", flare_callback)
 	if main_ref.get("status") is Label:
 		(main_ref.get("status") as Label).text = "Válvulas: 0/3 | A criatura só se move quando observada"
 
@@ -328,10 +332,13 @@ func _on_player_interact() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return
-	var target: Object = hit.get("collider")
-	if not target is Node or not target.has_meta("water_action"):
+	var target_object: Object = hit.get("collider")
+	if not (target_object is Node):
 		return
-	var action_name := String(target.get_meta("water_action"))
+	var target_node := target_object as Node
+	if not target_node.has_meta("water_action"):
+		return
+	var action_name := String(target_node.get_meta("water_action"))
 	if action_name.begins_with("valve_"):
 		var index := int(action_name.trim_prefix("valve_")) - 1
 		if index >= 0 and index < valve_wheels.size() and not valve_wheels[index].get_meta("activated", false):
@@ -347,6 +354,12 @@ func _on_player_interact() -> void:
 
 func _process(delta: float) -> void:
 	time += delta
+	if player == null:
+		return
+	var local_player := to_local(player.global_position)
+	var player_inside := absf(local_player.x) < 14.0 and local_player.z > -43.5 and local_player.z < 6.0
+	if not player_inside:
+		return
 	update_ambience()
 	update_lights()
 	update_droplets(delta)
@@ -431,7 +444,7 @@ func update_ambience() -> void:
 		audio_phase += 1.0
 
 func update_interaction_prompt() -> void:
-	if player == null or main_ref.get("prompt") is not Label:
+	if player == null or not (main_ref.get("prompt") is Label):
 		return
 	var camera_node := player.get("camera") as Camera3D
 	if camera_node == null:
@@ -453,3 +466,43 @@ func update_interaction_prompt() -> void:
 		prompt_label.text = "Olhe para a criatura e atraia-a até a placa vermelha"
 	else:
 		prompt_label.text = "CORRA! Volte à porta de saída"
+
+func _on_player_flare() -> void:
+	if player == null or creature == null:
+		return
+	var charges := int(player.get_meta("flare_charges", 2))
+	if charges <= 0:
+		main_ref.show_message("Você não tem mais sinalizadores!")
+		return
+	charges -= 1
+	player.set_meta("flare_charges", charges)
+	creature_stunned = maxf(creature_stunned, 4.0)
+	var camera_node := player.get("camera") as Camera3D
+	if camera_node == null:
+		return
+	var flare_position := player.global_position + Vector3(0, 1.15, 0) - camera_node.global_transform.basis.z * 1.25
+	var flare := MeshInstance3D.new()
+	var flare_mesh := SphereMesh.new()
+	flare_mesh.radius = 0.12
+	flare_mesh.height = 0.24
+	flare.mesh = flare_mesh
+	var flare_material := make_material(Color(1.0, 0.055, 0.012), 0.25, 0.0)
+	flare_material.emission_enabled = true
+	flare_material.emission = Color(1.0, 0.035, 0.008)
+	flare_material.emission_energy_multiplier = 5.0
+	flare.material_override = flare_material
+	add_child(flare)
+	flare.global_position = flare_position
+	var flare_light := OmniLight3D.new()
+	flare_light.light_color = Color(1.0, 0.055, 0.018)
+	flare_light.light_energy = 5.0
+	flare_light.omni_range = 8.0
+	add_child(flare_light)
+	flare_light.global_position = flare_position
+	var tween := create_tween()
+	tween.tween_property(flare_light, "light_energy", 0.0, 3.0)
+	tween.tween_callback(flare_light.queue_free)
+	var flare_tween := create_tween()
+	flare_tween.tween_interval(3.0)
+	flare_tween.tween_callback(flare.queue_free)
+	main_ref.show_message("SINALIZADOR! A criatura ficará imóvel por 4 segundos. Restam: %d" % charges)
