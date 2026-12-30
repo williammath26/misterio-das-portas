@@ -48,7 +48,7 @@ func _ready() -> void:
 	water_room.player = player
 	world.add_child(water_room)
 	water_room.build(self)
-	water_room.completed.connect(on_water_completed)
+	water_room.connect("completed", Callable(self, "on_water_completed"))
 
 	var back := build_door(Vector3(0, 0, -10.1), 0.0, false, glass_room)
 	back.title = "Voltar ao corredor"
