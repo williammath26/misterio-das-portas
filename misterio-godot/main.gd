@@ -289,7 +289,7 @@ func _process(delta: float) -> void:
 	message_time -= delta
 	message.visible = message_time > 0.0
 	var water_local := water_room.to_local(player.global_position)
-	var inside_water_room := absf(water_local.x) < 14.0 and water_local.z > -43.5 and water_local.z < 6.0
+	var inside_water_room := absf(water_local.x) < 19.5 and water_local.z > -65.0 and water_local.z < 7.0
 	if not inside_water_room:
 		var door: Node = player.looking_at_door()
 		prompt.text = door.prompt_text() if door else "WASD andar  ·  Shift correr  ·  Espaço pular  ·  F lanterna  ·  ESC pausar"
