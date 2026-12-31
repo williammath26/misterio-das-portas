@@ -13,6 +13,11 @@ var fade := ColorRect.new()
 var status := Label.new()
 var message := Label.new()
 var message_time := 0.0
+var water_status := Label.new()
+var exit_door: Node3D
+var glass_done := false
+var water_done := false
+var finished := false
 
 var world := Node3D.new()
 var player: CharacterBody3D
@@ -45,7 +50,7 @@ func _ready() -> void:
 	glass_room.player = player
 	world.add_child(glass_room)
 	glass_room.build(self)
-	glass_room.fell.connect(show_message.bind("Você caiu. Observe as rachaduras."))
+	glass_room.fell.connect(show_message.bind("Você caiu. Lembre o caminho."))
 	glass_room.completed.connect(on_glass_completed)
 
 	water_room = WaterRoom.new()
@@ -61,8 +66,8 @@ func _ready() -> void:
 	create_battery_pickup(glass_room, Vector3(-1.65, 0.28, 2.0), 60.0)
 	create_battery_pickup(glass_room, Vector3(1.65, 0.28, -24.7), 60.0)
 	create_battery_pickup(water_room, Vector3(2.45, 1.0, 1.0), 60.0)
-	create_battery_pickup(water_room, Vector3(-5.0, -0.32, -13.0), 60.0)
-	create_battery_pickup(water_room, Vector3(5.0, -0.32, -54.0), 60.0)
+	create_battery_pickup(water_room, Vector3(-5.0, -0.62, -13.0), 60.0)
+	create_battery_pickup(water_room, Vector3(5.0, -0.62, -54.0), 60.0)
 
 	var back := build_door(Vector3(0, 0, -26.8), 0.0, false, glass_room)
 	back.title = "Voltar ao corredor"
@@ -109,6 +114,17 @@ func material(texture: String, scale: float) -> StandardMaterial3D:
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE * scale
 	m.roughness = 0.75
+	var normal_path := "res://texturas/" + texture + "_normal.jpg"
+	if ResourceLoader.exists(normal_path):
+		m.normal_enabled = true
+		m.normal_texture = load(normal_path)
+		m.roughness = 1.0
+		m.roughness_texture = load("res://texturas/" + texture + "_rough.jpg")
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	if texture == "papel":
+		m.albedo_color = Color(0.5, 0.52, 0.42) # escurece e envelhece a parede
+	if texture == "porta":
+		m.uv1_world_triplanar = false # a textura acompanha a porta quando ela gira
 	return m
 
 func flat(color: Color) -> StandardMaterial3D:
@@ -162,7 +178,7 @@ func build_corridor() -> void:
 	water_door.title = "Porta da Água"
 	water_door.action = travel.bind(water_door, WATER_POSITION + WaterRoom.START, 0.0)
 	build_door(Vector3(-1.24, 0, -9.0), PI / 2, false, world).title = "Porta do Labirinto"
-	var exit_door := build_door(Vector3(0, 0, -13.94), 0.0, false, world)
+	exit_door = build_door(Vector3(0, 0, -13.94), 0.0, false, world)
 	exit_door.title = "Saída"
 	exit_door.locked = true
 
@@ -184,7 +200,6 @@ func add_door_light(pos: Vector3) -> void:
 	lamp.light_color = Color(0.66, 0.74, 1.0)
 	lamp.light_energy = 1.05
 	lamp.omni_range = 3.8
-	lamp.shadow_enabled = true
 	world.add_child(lamp)
 	corridor_lights.append(lamp)
 
@@ -261,6 +276,7 @@ func _on_battery_pickup(body: Node3D, pickup: Area3D, charge_seconds: float) -> 
 
 func build_interface() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 2
 	add_child(layer)
 	for label in [prompt, pause_label]:
 		label.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -279,6 +295,9 @@ func build_interface() -> void:
 	battery_label.position = Vector2(24, 48)
 	battery_label.add_theme_color_override("font_color", Color(0.78, 0.9, 0.65))
 	layer.add_child(battery_label)
+	water_status.position = Vector2(24, 76)
+	water_status.visible = false
+	layer.add_child(water_status)
 	message.set_anchors_preset(Control.PRESET_FULL_RECT)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.offset_top = 120
@@ -290,6 +309,29 @@ func build_interface() -> void:
 	fade.modulate.a = 0.0
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(fade)
+	add_camera_effect()
+
+# Granulado e bordas escuras, atrás dos textos da tela.
+func add_camera_effect() -> void:
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+void fragment() {
+	float edge = smoothstep(0.35, 0.8, distance(UV, vec2(0.5)));
+	float grain = fract(sin(dot(FRAGCOORD.xy + fract(TIME) * vec2(371.0, 173.0), vec2(12.9898, 78.233))) * 43758.5453);
+	COLOR = vec4(vec3(grain) * (1.0 - edge) * 0.6, max(edge * 0.75, 0.045));
+}
+"""
+	var material_effect := ShaderMaterial.new()
+	material_effect.shader = shader
+	var effect := ColorRect.new()
+	effect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	effect.material = material_effect
+	effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var effect_layer := CanvasLayer.new()
+	effect_layer.layer = 0
+	add_child(effect_layer)
+	effect_layer.add_child(effect)
 
 func travel(door: Node, target: Vector3, yaw: float) -> void:
 	var tween := world.create_tween()
@@ -307,18 +349,40 @@ func show_message(text: String) -> void:
 	message_time = 3.5
 
 func on_glass_completed() -> void:
-	status.text = "Desafios concluídos: 1/3"
-	show_message("Desafio do Vidro concluído!")
+	glass_done = true
+	update_progress("Desafio do Vidro concluído!")
 
 func on_water_completed() -> void:
-	status.text = "Desafios concluídos: 2/3"
-	show_message("Sala Inundada concluída! A saída está liberada!")
+	water_done = true
+	update_progress("Sala Inundada concluída!")
+
+# Enquanto o Labirinto não existe, Vidro + Água já liberam a saída.
+func update_progress(text: String) -> void:
+	status.text = "Desafios concluídos: %d/3" % (int(glass_done) + int(water_done))
+	if glass_done and water_done:
+		exit_door.set("locked", false)
+		exit_door.set("action", finish_game)
+		text += " A saída no corredor está aberta!"
+	show_message(text)
+
+func finish_game() -> void:
+	var tween := world.create_tween()
+	tween.tween_property(fade, "modulate:a", 1.0, 1.5)
+	tween.tween_callback(func():
+		finished = true
+		set_paused(true)
+		pause_label.text = "VOCÊ ESCAPOU!\nClique para jogar de novo"
+		pause_label.move_to_front())
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		set_paused(true)
 	elif event is InputEventMouseButton and event.pressed and get_tree().paused:
-		set_paused(false)
+		if finished:
+			get_tree().paused = false
+			get_tree().reload_current_scene()
+		else:
+			set_paused(false)
 
 func set_paused(value: bool) -> void:
 	get_tree().paused = value
@@ -376,6 +440,7 @@ func _process(delta: float) -> void:
 	message.visible = message_time > 0.0
 	var water_local := water_room.to_local(player.global_position)
 	var inside_water_room := absf(water_local.x) < 19.5 and water_local.z > -65.0 and water_local.z < 7.0
+	water_status.visible = inside_water_room
 	if not inside_water_room:
 		var door: Node = player.looking_at_door()
 		prompt.text = door.prompt_text() if door else "WASD andar  ·  Shift correr  ·  Espaço pular  ·  F lanterna  ·  ESC pausar"

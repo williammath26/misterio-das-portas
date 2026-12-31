@@ -5,13 +5,19 @@ signal completed
 const START := Vector3(0, 0.82, 2.2)
 const WATER_LEVEL := 0.08
 const PLATFORM_HEIGHT := 0.72
-const ISLAND_HEIGHT := -0.8
+const ISLAND_HEIGHT := -1.1
 const CREATURE_SPEED := 2.45
+const CREATURE_MODEL := "res://modelos/afogado.glb"
 
 var player: CharacterBody3D
 var main_ref: Node
 var return_door: Node3D
 var creature: Node3D
+var creature_model: Node3D
+var creature_head: Node3D
+var creature_arm_left: Node3D
+var creature_arm_right: Node3D
+var creature_time := 0.0
 var creature_spawn := Vector3(0, -0.95, -61.0)
 var pressure_plate_position := Vector3(0, 0.99, -1.5)
 var room_lights: Array[OmniLight3D] = []
@@ -53,6 +59,9 @@ func build(main: Node) -> void:
 	main.box(self, Vector3(-20.0, 1.5, -29.5), Vector3(0.35, 7.0, 69.0), concrete)
 	main.box(self, Vector3(20.0, 1.5, -29.5), Vector3(0.35, 7.0, 69.0), concrete)
 	main.box(self, Vector3(0, 1.5, -64.0), Vector3(40.0, 7.0, 0.35), concrete)
+
+	# Parede atrás da entrada: impede cair para fora do mapa.
+	main.box(self, Vector3(0, 1.5, 5.4), Vector3(40.0, 7.0, 0.35), concrete)
 
 	# Água cobre o piso inferior; o jogador pode cair nela e continuar explorando.
 	var water := MeshInstance3D.new()
@@ -110,10 +119,13 @@ void fragment() {
 	for island_pos in island_positions:
 		build_platform(island_pos, Vector3(6.2, 0.42, 4.8), metal, hazard_yellow)
 
-	# Escadaria de retorno: permite sair do fundo alagado e alcançar a porta.
-	main.box(self, Vector3(0, -1.30, 3.1), Vector3(4.0, 0.35, 0.9), metal)
-	main.box(self, Vector3(0, -0.75, 3.95), Vector3(4.0, 0.35, 0.9), metal)
-	main.box(self, Vector3(0, -0.20, 4.8), Vector3(4.0, 0.35, 0.9), metal)
+	# Passarela plana da plataforma até a porta de retorno.
+	main.box(self, Vector3(0, PLATFORM_HEIGHT, 4.1), Vector3(6.4, 0.42, 2.3), metal)
+	# Rampas dos dois lados: sobem do fundo alagado até a plataforma, sem pular.
+	var ramp_angle := atan2(2.755, 4.8)
+	for side in [-1.0, 1.0]:
+		var ramp: StaticBody3D = main.box(self, Vector3(side * 5.55, -0.534, 1.5), Vector3(5.534, 0.2, 1.8), metal)
+		(ramp.get_parent() as Node3D).rotation.z = -side * ramp_angle
 
 	# Suportes altos, pilares e travessas destacam a escala da instalação.
 	for pos in [Vector3(-5.0, -0.1, -13.0), Vector3(5.0, -0.1, -26.0), Vector3(-5.0, -0.1, -40.0), Vector3(5.0, -0.1, -54.0)]:
@@ -128,7 +140,6 @@ void fragment() {
 		lamp.light_color = Color(0.48, 0.68, 0.76)
 		lamp.light_energy = 1.6
 		lamp.omni_range = 13.0
-		lamp.shadow_enabled = true
 		add_child(lamp)
 		room_lights.append(lamp)
 		var fixture := make_material(Color(0.55, 0.72, 0.78), 0.35, 0.0)
@@ -211,7 +222,7 @@ void fragment() {
 		trap_warning_lights.append(warning_light)
 
 	# Porta de retorno: permanece trancada até o enigma ser resolvido.
-	return_door = main.build_door(Vector3(0, 0, 5.15), PI, false, self)
+	return_door = main.build_door(Vector3(0, PLATFORM_HEIGHT + 0.21, 5.15), PI, false, self)
 	return_door.set("title", "Saída para o corredor")
 	return_door.set("locked", true)
 	return_door.set("action", main.travel.bind(return_door, Vector3(0, 0.05, -6.0), -PI / 2.0))
@@ -227,8 +238,8 @@ void fragment() {
 		var flare_callback := Callable(self, "_on_player_flare")
 		if not player.is_connected("flare_requested", flare_callback):
 			player.connect("flare_requested", flare_callback)
-	if main_ref.get("status") is Label:
-		(main_ref.get("status") as Label).text = "Válvulas: 0/3 | Na água, fuja do Observador; nas plataformas, mantenha distância"
+	if main_ref.get("water_status") is Label:
+		(main_ref.get("water_status") as Label).text = "Válvulas: 0/3 | Na água, fuja do Observador; nas plataformas, mantenha distância"
 
 func make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -316,6 +327,10 @@ func build_creature() -> void:
 	creature = Node3D.new()
 	creature.position = creature_spawn
 	add_child(creature)
+	if ResourceLoader.exists(CREATURE_MODEL):
+		build_creature_model()
+		return
+	# Sem o modelo, usa o monstro de formas simples.
 	var skin := make_material(Color(0.018, 0.027, 0.03), 0.24, 0.22)
 	var wet_skin := make_material(Color(0.055, 0.075, 0.078), 0.18, 0.32)
 	var eye_mat := make_material(Color(0.22, 0.72, 0.68), 0.18, 0.05)
@@ -341,6 +356,45 @@ func build_creature() -> void:
 		ring.position.y = 0.42
 		ring.material_override = make_material(Color(0.12, 0.25, 0.27), 0.2, 0.25)
 		creature.add_child(ring)
+
+func build_creature_model() -> void:
+	creature_model = (load(CREATURE_MODEL) as PackedScene).instantiate() as Node3D
+	creature_model.scale = Vector3.ONE * 0.9
+	creature_model.position.y = 0.42
+	creature.add_child(creature_model)
+	creature_head = creature_model.find_child("Head", true, false) as Node3D
+	creature_arm_left = creature_model.find_child("ArmL", true, false) as Node3D
+	creature_arm_right = creature_model.find_child("ArmR", true, false) as Node3D
+
+	# brilho fraco para a silhueta aparecer no escuro
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0, 1.9, -0.7)
+	glow.light_color = Color(0.35, 0.8, 0.7)
+	glow.light_energy = 0.3
+	glow.omni_range = 2.0
+	creature.add_child(glow)
+
+# Braços e cabeça animados por código. Com o sinalizador, ela congela.
+func update_creature_animation(delta: float) -> void:
+	if creature_model == null or (creature_stunned > 0.0 and not creature_captured):
+		return
+	var chasing := creature_active or creature_captured
+	creature_time += delta * (5.0 if chasing else 1.2)
+	var wave := sin(creature_time)
+	# perseguindo, ergue os braços e tenta agarrar; parada, só balança
+	var reach := 0.75 if chasing else 0.0
+	var swing := 0.35 if chasing else 0.06
+	var blend := minf(delta * 6.0, 1.0)
+	if creature_arm_left:
+		creature_arm_left.rotation.x = lerpf(creature_arm_left.rotation.x, reach + wave * swing, blend)
+	if creature_arm_right:
+		creature_arm_right.rotation.x = lerpf(creature_arm_right.rotation.x, reach * 0.6 - wave * swing, blend)
+	if creature_head:
+		creature_head.rotation.z = sin(creature_time * 0.37) * 0.18
+		# tremor repentino da cabeça
+		if sin(creature_time * 0.9) > 0.96:
+			creature_head.rotation.z += randf_range(-0.12, 0.12)
+	creature_model.position.y = 0.42 + sin(creature_time * 0.5) * 0.04
 
 func add_creature_capsule(pos: Vector3, radius: float, height: float, mat: Material, tilt := Vector3.ZERO) -> void:
 	var part := MeshInstance3D.new()
@@ -416,8 +470,8 @@ func _on_player_interact() -> void:
 			valve_wheels[index].rotation.z += TAU * 1.5
 			valve_count += 1
 			main_ref.show_message("Válvula %d/3 ativada" % valve_count)
-			if main_ref.get("status") is Label:
-				(main_ref.get("status") as Label).text = "Válvulas: %d/3" % valve_count
+			if main_ref.get("water_status") is Label:
+				(main_ref.get("water_status") as Label).text = "Válvulas: %d/3" % valve_count
 			if valve_count == 3:
 				main_ref.show_message("As três válvulas estão abertas. Atraia a criatura até a placa submersa!")
 				plate_light.light_energy = 1.8
@@ -430,10 +484,15 @@ func _process(delta: float) -> void:
 	var player_inside := absf(local_player.x) < 19.5 and local_player.z > -65.0 and local_player.z < 7.0
 	if not player_inside:
 		return
+	if local_player.y < -6.0:
+		reset_player("Você saiu do mapa e voltou à entrada.")
+		return
+	cull_lights(local_player.z)
 	update_ambience()
 	update_lights(delta)
 	update_droplets(delta)
 	update_creature(delta)
+	update_creature_animation(delta)
 	update_interaction_prompt()
 	if caught_cooldown > 0.0:
 		caught_cooldown -= delta
@@ -504,8 +563,8 @@ func trigger_creature_trap() -> void:
 	activated_mat.emission_energy_multiplier = 3.5
 	plate_mesh.material_override = activated_mat
 	main_ref.show_message("A ARMADILHA DISPAROU! A CRIATURA ESTÁ CAINDO!")
-	if main_ref.get("status") is Label:
-		(main_ref.get("status") as Label).text = "Armadilha ativada! Fuja para a saída!"
+	if main_ref.get("water_status") is Label:
+		(main_ref.get("water_status") as Label).text = "Armadilha ativada! Fuja para a saída!"
 
 	# Centraliza a criatura sobre o vão e alinha sua altura à placa antes da queda.
 	# Desativa a colisão primeiro, para o piso realmente desaparecer sob a criatura.
@@ -541,6 +600,16 @@ func reset_player(message_text: String) -> void:
 	player.global_position = global_position + START
 	creature.global_position = to_global(creature_spawn)
 	main_ref.show_message(message_text)
+
+# O renderizador Mobile aceita poucas luzes por objeto: só as próximas ficam ligadas.
+func cull_lights(player_z: float) -> void:
+	for light in room_lights:
+		light.visible = absf(light.position.z - player_z) < 13.0
+	for light in wall_emergency_lights:
+		light.visible = absf(light.position.z - player_z) < 9.0
+	plate_light.visible = absf(plate_light.position.z - player_z) < 12.0
+	for light in trap_warning_lights:
+		light.visible = plate_light.visible
 
 func update_lights(delta: float) -> void:
 	if player != null and bool(player.get("battery_depleted")):
@@ -598,8 +667,8 @@ func update_interaction_prompt() -> void:
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var prompt_label := main_ref.get("prompt") as Label
-	if main_ref.get("status") is Label and not plate_activated:
-		(main_ref.get("status") as Label).text = "Válvulas: %d/3" % valve_count
+	if main_ref.get("water_status") is Label and not plate_activated:
+		(main_ref.get("water_status") as Label).text = "Válvulas: %d/3" % valve_count
 	if not hit.is_empty():
 		var collider: Object = hit.get("collider")
 		if collider is Node and (collider as Node).has_meta("water_action"):

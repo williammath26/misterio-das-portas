@@ -12,7 +12,7 @@ var flashlight_on := true
 
 const WALK := 2.2
 const RUN := 3.8
-const JUMP_SPEED := 5.8
+const JUMP_SPEED := 4.5
 const GRAVITY := 9.8
 const SENSITIVITY := 0.0022
 

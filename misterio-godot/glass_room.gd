@@ -59,7 +59,6 @@ func build(main: Node) -> void:
 		light.light_color = Color(0.45, 0.8, 0.9)
 		light.light_energy = 0.9
 		light.omni_range = 9.0
-		light.shadow_enabled = true
 		add_child(light)
 		room_lights.append(light)
 
@@ -96,43 +95,23 @@ func make_tile(pos: Vector3) -> Node3D:
 	mesh.mesh = box_mesh
 	mesh.material_override = glass
 	tile.add_child(mesh)
-
-	# Rachaduras mais legíveis nas placas perigosas.
-	var cracks := Node3D.new()
-	cracks.name = "Cracks"
-	cracks.position.y = 0.075
-	tile.add_child(cracks)
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color(0.85, 0.95, 1.0, 0.58)
-	white.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	white.emission_enabled = true
-	white.emission = Color(0.22, 0.34, 0.38)
-	for i in 7:
-		var line := MeshInstance3D.new()
-		var line_mesh := BoxMesh.new()
-		line_mesh.size = Vector3(0.34 + 0.08 * (i % 3), 0.006, 0.014)
-		line.mesh = line_mesh
-		line.material_override = white
-		var angle := i * 0.91
-		line.position = Vector3(cos(angle), 0, -sin(angle)) * (0.18 + 0.05 * (i % 2))
-		line.rotation.y = angle
-		cracks.add_child(line)
 	return tile
 
-# Sorteia o lado seguro de cada fileira e restaura as placas.
+# Sorteia o caminho uma vez; ele continua o mesmo depois de cair.
 func shuffle() -> void:
 	safe.clear()
 	for row in ROWS:
 		safe.append(randi() % 2)
-		for side in 2:
-			var tile: StaticBody3D = tiles[row][side]
+
+func reset_tiles() -> void:
+	for pair in tiles:
+		for tile in pair:
 			tile.visible = true
 			tile.collision_layer = 1
-			tile.get_node("Cracks").visible = side != safe[row]
 
 func restart() -> void:
 	falling = false
-	shuffle()
+	reset_tiles()
 	player.collision_mask = 1
 	player.velocity = Vector3.ZERO
 	player.global_position = to_global(START)
