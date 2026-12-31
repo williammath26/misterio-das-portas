@@ -3,6 +3,8 @@ extends Node3D
 const Player := preload("res://player.gd")
 const Door := preload("res://door.gd")
 const GlassRoom := preload("res://glass_room.gd")
+const MazeRoom := preload("res://maze_room.gd")
+const MAZE_POSITION := Vector3(0, 0, 60)
 const WaterRoom := preload("res://water_room.gd")
 const GLASS_POSITION := Vector3(-60, 0, 0)
 const WATER_POSITION := Vector3(60, 0, 0)
@@ -17,6 +19,8 @@ var water_status := Label.new()
 var exit_door: Node3D
 var glass_done := false
 var water_done := false
+var maze_done := false
+var maze_room: Node3D
 var finished := false
 
 var world := Node3D.new()
@@ -60,6 +64,14 @@ func _ready() -> void:
 	world.add_child(water_room)
 	water_room.build(self)
 	water_room.connect("completed", Callable(self, "on_water_completed"))
+
+	maze_room = MazeRoom.new()
+	maze_room.position = MAZE_POSITION
+	maze_room.player = player
+	world.add_child(maze_room)
+	maze_room.build(self)
+	maze_room.completed.connect(on_maze_completed)
+	maze_room.notice.connect(show_message)
 
 	player.connect("battery_empty", func(): show_message("A LANTERNA APAGOU! Encontre pilhas para voltar a enxergar."))
 	# Pilhas ficam em pontos de exploração das três áreas; são coletadas ao tocar nelas.
@@ -179,7 +191,9 @@ func build_corridor() -> void:
 	var water_door := build_door(Vector3(1.24, 0, -6.0), -PI / 2, true, world)
 	water_door.title = "Porta da Água"
 	water_door.action = travel.bind(water_door, WATER_POSITION + WaterRoom.START, 0.0)
-	build_door(Vector3(-1.24, 0, -9.0), PI / 2, false, world).title = "Porta do Labirinto"
+	var maze_door := build_door(Vector3(-1.24, 0, -9.0), PI / 2, false, world)
+	maze_door.title = "Porta do Labirinto"
+	maze_door.action = travel.bind(maze_door, MAZE_POSITION + MazeRoom.START, 0.0)
 	exit_door = build_door(Vector3(0, 0, -13.94), 0.0, false, world)
 	exit_door.title = "Saída"
 	exit_door.locked = true
@@ -358,10 +372,15 @@ func on_water_completed() -> void:
 	water_done = true
 	update_progress("Sala Inundada concluída!")
 
-# Enquanto o Labirinto não existe, Vidro + Água já liberam a saída.
+func on_maze_completed() -> void:
+	maze_done = true
+	update_progress("Labirinto concluído!")
+
+# A saída só abre com os três desafios concluídos.
 func update_progress(text: String) -> void:
-	status.text = "Desafios concluídos: %d/3" % (int(glass_done) + int(water_done))
-	if glass_done and water_done:
+	var total := int(glass_done) + int(water_done) + int(maze_done)
+	status.text = "Desafios concluídos: %d/3" % total
+	if total == 3:
 		exit_door.set("locked", false)
 		exit_door.set("action", finish_game)
 		text += " A saída no corredor está aberta!"

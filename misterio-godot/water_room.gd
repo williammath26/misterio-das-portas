@@ -598,7 +598,7 @@ func update_creature(delta: float) -> void:
 			return
 
 	var horizontal_distance := Vector2(creature.global_position.x - player.global_position.x, creature.global_position.z - player.global_position.z).length()
-	if horizontal_distance < 1.35 and caught_cooldown <= 0.0 and player_in_water:
+	if horizontal_distance < 1.35 and caught_cooldown <= 0.0 and player_in_water and creature_stunned <= 0.0:
 		reset_player("ELA TE ALCANÇOU NA ÁGUA! Suba em uma plataforma para escapar.")
 
 func trigger_creature_trap() -> void:
@@ -648,6 +648,7 @@ func trigger_creature_trap() -> void:
 
 func reset_player(message_text: String) -> void:
 	caught_cooldown = 2.5
+	player.set_meta("flare_charges", 2) # sinalizadores voltam ao reiniciar
 	player.velocity = Vector3.ZERO
 	player.global_position = global_position + START
 	creature.global_position = to_global(creature_spawn)
