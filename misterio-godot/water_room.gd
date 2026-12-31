@@ -6,7 +6,7 @@ const START := Vector3(0, 0.82, 2.2)
 const WATER_LEVEL := 0.08
 const PLATFORM_HEIGHT := 0.72
 const ISLAND_HEIGHT := -1.1
-const CREATURE_SPEED := 2.45
+const CREATURE_SPEED := 3.0
 const CREATURE_MODEL := "res://modelos/afogado.glb"
 
 var player: CharacterBody3D
@@ -25,7 +25,8 @@ var wall_emergency_lights: Array[OmniLight3D] = []
 var power_flicker_countdown := 3.0
 var power_flicker_time := 0.0
 var power_flicker_phase := 0.0
-var valve_wheels: Array[MeshInstance3D] = []
+var valve_wheels: Array[Node3D] = []
+var valve_lamps: Array[MeshInstance3D] = []
 var valve_count := 0
 var plate_activated := false
 var creature_stunned := 0.0
@@ -280,6 +281,44 @@ func build_platform(pos: Vector3, size: Vector3, metal: Material, hazard: Materi
 	for z_offset in [-size.z * 0.5 + 0.25, size.z * 0.5 - 0.25]:
 		main_ref.box(self, pos + Vector3(0, 0.25, z_offset), Vector3(size.x - 0.2, 0.12, 0.12), hazard, false)
 
+func lamp_material(color: Color) -> StandardMaterial3D:
+	var mat := make_material(color, 0.3, 0.0)
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 2.5
+	return mat
+
+# Animação de abertura: o volante gira, a lâmpada fica verde e sai um jato de água.
+func open_valve(index: int) -> void:
+	var wheel := valve_wheels[index]
+	var tween := create_tween()
+	tween.tween_property(wheel, "rotation:z", -TAU * 2.0, 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(func():
+		valve_lamps[index].material_override = lamp_material(Color(0.05, 1.0, 0.25))
+		spray_water(wheel.position + Vector3(0, -0.45, 0.1)))
+
+func spray_water(pos: Vector3) -> void:
+	var spray := CPUParticles3D.new()
+	var drop := SphereMesh.new()
+	drop.radius = 0.035
+	drop.height = 0.07
+	drop.material = make_material(Color(0.45, 0.7, 0.8), 0.1, 0.1)
+	spray.mesh = drop
+	spray.position = pos
+	spray.amount = 90
+	spray.lifetime = 0.8
+	spray.direction = Vector3(0, 0.25, 1)
+	spray.spread = 14.0
+	spray.initial_velocity_min = 2.0
+	spray.initial_velocity_max = 3.5
+	spray.gravity = Vector3(0, -6.0, 0)
+	add_child(spray)
+	var stop := create_tween()
+	stop.tween_interval(3.0)
+	stop.tween_callback(func(): spray.emitting = false)
+	stop.tween_interval(1.0)
+	stop.tween_callback(spray.queue_free)
+
 func create_valve(pos: Vector3, index: int) -> void:
 	var frame_mat := make_material(Color(0.16, 0.18, 0.18), 0.55, 0.72)
 	var wheel_mat := make_material(Color(0.62, 0.19, 0.055), 0.42, 0.62)
@@ -294,23 +333,36 @@ func create_valve(pos: Vector3, index: int) -> void:
 	axle.rotation.x = PI / 2.0
 	axle.material_override = frame_mat
 	add_child(axle)
-	var wheel := MeshInstance3D.new()
+	# Volante: um nó único, para girar inteiro.
+	var wheel := Node3D.new()
+	wheel.position = pos + Vector3(0, 1.12, 0.58)
+	add_child(wheel)
+	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.25
 	torus.outer_radius = 0.34
-	wheel.mesh = torus
-	wheel.position = pos + Vector3(0, 1.12, 0.58)
-	wheel.material_override = wheel_mat
-	add_child(wheel)
+	ring.mesh = torus
+	ring.rotation.x = PI / 2.0
+	ring.material_override = wheel_mat
+	wheel.add_child(ring)
 	for spoke in range(4):
 		var bar := MeshInstance3D.new()
 		var bar_mesh := BoxMesh.new()
 		bar_mesh.size = Vector3(0.52, 0.055, 0.055)
 		bar.mesh = bar_mesh
-		bar.position = wheel.position
 		bar.rotation.z = float(spoke) * PI / 4.0
 		bar.material_override = wheel_mat
-		add_child(bar)
+		wheel.add_child(bar)
+	# Lâmpada: vermelha fechada, verde aberta.
+	var lamp := MeshInstance3D.new()
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.09
+	bulb.height = 0.18
+	lamp.mesh = bulb
+	lamp.position = pos + Vector3(0, 1.7, 0.3)
+	lamp.material_override = lamp_material(Color(1.0, 0.04, 0.02))
+	add_child(lamp)
+	valve_lamps.append(lamp)
 	# Colisor dedicado para a interação por raycast.
 	var target := StaticBody3D.new()
 	target.position = wheel.position
@@ -467,7 +519,7 @@ func _on_player_interact() -> void:
 		var index := int(action_name.trim_prefix("valve_")) - 1
 		if index >= 0 and index < valve_wheels.size() and not valve_wheels[index].get_meta("activated", false):
 			valve_wheels[index].set_meta("activated", true)
-			valve_wheels[index].rotation.z += TAU * 1.5
+			open_valve(index)
 			valve_count += 1
 			main_ref.show_message("Válvula %d/3 ativada" % valve_count)
 			if main_ref.get("water_status") is Label:

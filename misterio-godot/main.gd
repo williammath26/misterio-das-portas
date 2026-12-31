@@ -52,6 +52,7 @@ func _ready() -> void:
 	glass_room.build(self)
 	glass_room.fell.connect(show_message.bind("Você caiu. Lembre o caminho."))
 	glass_room.completed.connect(on_glass_completed)
+	glass_room.sliced.connect(show_message.bind("A FOICE TE ACERTOU! Espere ela passar."))
 
 	water_room = WaterRoom.new()
 	water_room.position = WATER_POSITION
@@ -65,11 +66,12 @@ func _ready() -> void:
 	create_battery_pickup(world, Vector3(0.0, 0.35, -11.4), 60.0)
 	create_battery_pickup(glass_room, Vector3(-1.65, 0.28, 2.0), 60.0)
 	create_battery_pickup(glass_room, Vector3(1.65, 0.28, -24.7), 60.0)
+	create_battery_pickup(glass_room, Vector3(19.0, 0.28, -23.0), 60.0)
 	create_battery_pickup(water_room, Vector3(2.45, 1.0, 1.0), 60.0)
 	create_battery_pickup(water_room, Vector3(-5.0, -0.62, -13.0), 60.0)
 	create_battery_pickup(water_room, Vector3(5.0, -0.62, -54.0), 60.0)
 
-	var back := build_door(Vector3(0, 0, -26.8), 0.0, false, glass_room)
+	var back := build_door(Vector3(21.6, 0, -24.75), -PI / 2, false, glass_room)
 	back.title = "Voltar ao corredor"
 	back.action = travel.bind(back, Vector3(0, 0.05, -3.5), -PI / 2)
 
